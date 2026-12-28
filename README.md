@@ -95,3 +95,5 @@ Para preparar una versión nueva con los cambios ya revisados, ejecuta `python3 
 El flujo Cocina Studio Android compila y verifica el APK. Solo crea una publicación estable cuando la versión es posterior a la última publicada y el código interno aumenta. Cada APK usa el nombre que espera el actualizador. Para repetir una prueba sin publicar, en Actions elige Run workflow en main y deja desmarcada la opción de publicación.
 
 El entorno android-release necesita los secretos COCINA_KEYSTORE (almacén en base64) y COCINA_PASSWORD (contraseña). Mantén una copia de seguridad privada de la clave de firma. La verificación comprueba la huella del certificado usado en la versión 0.6.1. Nunca añadas el almacén, las contraseñas ni tokens al repositorio.
+
+Si faltan los dos secretos se hace una prueba con una firma temporal que nunca se publica. Si falta solo uno, la ejecución falla.

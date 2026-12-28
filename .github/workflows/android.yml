@@ -40,6 +40,7 @@ jobs:
           npm ci --ignore-scripts --no-audit --no-fund
           echo "VERSION=$(python3 scripts/version.py)" >> "$GITHUB_ENV"
       - name: Compilar y comprobar la firma
+        id: build
         env:
           SIGNING_KEY: ${{ secrets.COCINA_KEYSTORE }}
           KEY_PASS: ${{ secrets.COCINA_PASSWORD }}
@@ -48,6 +49,13 @@ jobs:
           umask 077
           export KEYSTORE="$RUNNER_TEMP/cocina.keystore"
           trap 'rm -f "$KEYSTORE"' EXIT
+          if [[ -z "$SIGNING_KEY" && -z "$KEY_PASS" ]]; then
+            export KEY_PASS="$(openssl rand -hex 32)"
+            keytool -genkeypair -keystore "$KEYSTORE" -storepass:env KEY_PASS -keypass:env KEY_PASS -alias cocinastudio -keyalg RSA -validity 1 -dname 'CN=CI test'
+            ./build.sh
+            echo "Prueba con firma temporal. Publicación desactivada hasta configurar la firma oficial." >> "$GITHUB_STEP_SUMMARY"
+            exit 0
+          fi
           test -n "$SIGNING_KEY" && test -n "$KEY_PASS" || exit 1
           printf '%s' "$SIGNING_KEY" | base64 --decode > "$KEYSTORE"
           unset SIGNING_KEY
@@ -56,8 +64,9 @@ jobs:
           "$ANDROID_HOME/build-tools/35.0.0/apksigner" verify --print-certs "$file" > "$RUNNER_TEMP/certificate"
           grep -Fx 'Signer #1 certificate SHA-256 digest: 4b59d4c0b7c07e7200fbcb3cba72878583a50d66fcc6e5ef88d65bf07307704b' "$RUNNER_TEMP/certificate"
           sha256sum "$file" >> "$GITHUB_STEP_SUMMARY"
+          echo "verified=true" >> "$GITHUB_OUTPUT"
       - name: Publicar solo versiones nuevas
-        if: github.event_name == 'push' || inputs.publish
+        if: steps.build.outputs.verified == 'true' && (github.event_name == 'push' || inputs.publish)
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
