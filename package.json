@@ -1,0 +1,18 @@
+{
+  "name": "cocina-studio",
+  "version": "0.6.0",
+  "description": "Planificador de cocinas 2D y 3D para Android",
+  "scripts": {
+    "bundle": "esbuild web/main.js --loader:.jpg=dataurl --bundle --minify --outfile=web/app.js --target=chrome100"
+  },
+  "keywords": [],
+  "author": "",
+  "license": "ISC",
+  "type": "commonjs",
+  "dependencies": {
+    "three": "^0.188.0"
+  },
+  "devDependencies": {
+    "esbuild": "^0.28.2"
+  }
+}

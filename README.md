@@ -1,0 +1,89 @@
+# Cocina Studio 0.6.0
+
+Versión de prueba de un planificador de cocinas original, pensado para Android. Incluye una interfaz en castellano adaptada a orientación vertical y horizontal. El diseño funciona sin conexión. La comprobación de actualizaciones usa Internet solo cuando se solicita.
+
+[Descargar la última versión para Android](https://github.com/mariolopsan05/Cocina-Studio/releases/latest)
+
+## Actualización y vitrinas
+
+Instala la versión 0.6.0 sobre la 0.5.0. A partir de esta versión abre ⋮ → Buscar actualizaciones. Si hay una versión más reciente, confirma la descarga. La aplicación comprueba el identificador, la versión y la firma del APK antes de abrir el instalador. Android puede pedir permiso para instalar desde esta fuente. La app consulta GitHub y no envía tus diseños.
+
+Las seis vitrinas tienen cuarterones en cada hoja. Selecciona la vitrina, abre Propiedades y elige una cuadrícula de 2 × 2, 2 × 3, 3 × 3 o 3 × 4.
+
+Para publicar otra versión aumenta versionCode y versionName, firma con la misma clave privada y crea una publicación estable en GitHub con etiqueta vX.Y.Z y adjunto Cocina-Studio-X.Y.Z.apk. No incluyas claves ni credenciales en el repositorio.
+
+## Edición
+
+Toca un objeto y arrástralo en 2D o 3D. Si arrastras fuera de la selección se mueve la cámara. Las puertas y ventanas se desplazan a lo largo del muro asignado. El modo Vista permanece bloqueado para edición.
+
+Muros tiene su propia barra de dibujo, separada de Herramientas. En Catálogo → Electrodomésticos encontrarás Lavadora y Columna horno y microondas. Elige el color del aparato en las propiedades o pulsa Acabados → Selección. El cristal, los mandos y los detalles metálicos conservan sus materiales.
+
+## Interfaz
+
+El APK admite la actualización directa de la versión 0.4.1. El catálogo empieza plegado. Toca Catálogo para abrirlo o desliza su cabecera hacia abajo para cerrarlo. Cámara agrupa plano, vista 3D, vista interior, centrado y zoom. Herramientas incluye Estancia, modo básico y avanzado, movimiento, comprobaciones, calidad, inventario y exportación de imágenes.
+
+La flecha superior oculta los menús manteniendo la edición. Toca un mueble para recuperar sus acciones. Vista desactiva la selección y la edición, permite girar y acercar y oculta automáticamente la interfaz a los tres segundos. Un toque recupera Cámara y Editar. El botón Atrás también sale de Vista. Minimiza una ficha con − y usa Volver para continuar con los mismos valores. Los cambios pendientes se aplican al confirmar el formulario.
+
+## Planos y mobiliario
+
+El APK entregado conserva el identificador y certificado de Cocina Studio versión 0.2.0. Instálalo encima de ella. Para trasladar proyectos desde 0.1.0, utiliza exportar e importar JSON.
+
+En Estancia define las medidas máximas del área de dibujo. En Muros elige una plantilla o usa Dibujar y marca las esquinas sucesivas. El contorno se cierra automáticamente. En Editar arrastra los puntos o toca un tramo para añadir una esquina. Las coordenadas se miden desde arriba a la izquierda. Tabique permite marcar dos extremos y ajustar altura y grosor. Pulsa Aplicar plano. Cambiar las dimensiones máximas escala el plano. Revisa las posiciones de los módulos y huecos tras cambiar el perímetro. En 3D puedes ocultar temporalmente los tabiques.
+
+Hay seis opciones por cada una de 13 familias. Pulsa la tarjeta y elige una variante. También puedes cambiar el modelo desde el engranaje de la selección. Los modelos ajustan medidas, proporciones, número de frentes, alturas de cajones o niveles según la familia. Algunos comparten geometría y varían por dimensiones. El listado CSV incluye el nombre de la variante.
+
+En Acabados toca la superficie, elige textura y color o introduce un valor HEX y aplica. La vista Interior acerca la cámara. En Detalles agrega una puerta o ventana, selecciona el elemento y pulsa el engranaje de la selección. Los botones verdes indican opciones activas. La moldura es el remate exterior, el marco estructural permanece. Las ventanas fijas no giran. El ángulo representa una posición de las hojas. La detección de colisiones no incluye el recorrido de apertura y no se simula la vista al exterior. Los muebles con puertas y el frigorífico también permiten modificar la apertura.
+
+Texturas fotográficas integradas de Poly Haven, con tintado en el editor. Archivos originales de referencia en https://polyhaven.com/a/white_marble y https://polyhaven.com/a/oak_veneer_01.
+
+## Instalación
+
+Instala el APK firmado de desarrollo `Cocina-Studio-0.6.0.apk` en un dispositivo Android 8.0 o posterior. El dispositivo debe disponer de un Android System WebView moderno con WebGL 2 y aceleración gráfica. El archivo no se distribuye a través de Google Play: Android puede solicitar permiso para instalar aplicaciones de esta fuente.
+
+## Funciones implementadas
+
+- Modo básico y avanzado, con dimensiones en milímetros. En el avanzado se pueden editar coordenadas, elevación, rotación, ajuste de rejilla y tiradores.
+- Vista 3D orbitable y vista superior 2D con cotas de estancia. Zoom, desplazamiento, movimiento de objetos con ajuste a rejilla, rotación y duplicación.
+- 24 tipos de módulos paramétricos (muebles bajos y altos, cajonera, despensa, módulos de fregadero y horno, isla, electrodomésticos, ventanas, puertas, mesa, asientos y decoración). Colocación automática buscando una posición libre.
+- Estancia poligonal de medidas editables, plantillas lineal, L, U y con isla; posibilidad de empezar con estancia vacía.
+- Acabados de muebles, encimeras, paredes y suelos; texturas fotográficas y procedurales. Iluminación y sombras en tiempo real; modo fluido para equipos modestos.
+- Comprobación orientativa de límites, solapes rectangulares, triángulo de trabajo y distancia de la isla.
+- Historial de deshacer/rehacer, varios proyectos y guardado local automático. Importación y exportación de proyectos JSON, capturas PNG y listado de módulos CSV.
+- Motor 3D WebGL/Three.js y contenedor Android WebView; recursos empaquetados localmente. La consulta de versiones se realiza desde Android. Android presenta el selector de archivos del sistema para importar y exportar.
+
+## Limitaciones de 0.6.0
+
+Esta es una versión alfa funcional, no un producto industrial certificado. El perímetro admite tramos rectos sin cruces. Los muebles giran en pasos de 90 grados. Las distribuciones automáticas L/U describen la colocación de muebles. Las comprobaciones son aproximadas y no validan normas de ergonomía, instalaciones, aperturas, seguridad ni medidas de fabricación. Los modelos y acabados se renderizan en tiempo real, no renders fotorrealistas ni catálogos comerciales. No hay integración de realidad aumentada, presupuestos de proveedores, despiece industrial, planos de instalaciones, sincronización en la nube o publicación en Play Store. No se ha ejecutado el APK en un teléfono físico ni emulador Android en este entorno; el editor se ha verificado por separado en Chromium con WebGL, y la firma del APK se ha verificado con apksigner.
+
+## Compilar
+
+Requisitos: Node.js y npm, JDK 17 o posterior (o el compilador Eclipse ECJ), Android SDK Platform 35, Android SDK Build Tools 35.0.0, utilidades zip y keytool. En Linux o WSL, instala los componentes de Android desde Android Studio o sdkmanager y ejecuta:
+
+```bash
+export ANDROID_HOME="$HOME/Android/Sdk"
+npm ci
+./build.sh
+```
+
+También se pueden establecer `BUILD_TOOLS` y `ANDROID_JAR` como rutas explícitas. Si no está instalado `javac`, establece `ECJ_JAR` con la ruta del compilador Eclipse. El script crea una clave de desarrollo si no existe; no se incluye aquí la clave privada usada para firmar el APK entregado. Para distribuir y actualizar una aplicación comercial, firma todas las versiones con la misma clave propia y utiliza el proceso de publicación oficial. El resultado estará en `build/Cocina-Studio-0.6.0.apk`.
+
+Para probar únicamente el editor web:
+
+```bash
+npm ci
+npm run bundle
+python3 -m http.server 8000 --directory web
+```
+
+Abre `http://localhost:8000` en un navegador con WebGL 2. La versión web descarga archivos desde el navegador en lugar de abrir el selector nativo.
+
+## Estructura
+
+- `web/main.js`: editor, escena Three.js, lógica de proyectos y UI.
+- `web/index.html`, `web/styles.css`: interfaz original.
+- `web/app.js`: paquete JavaScript listo para ejecutar offline.
+- `android/`: actividad Java, manifiesto y recursos Android.
+- `build.sh`: compilación, empaquetado y firma.
+- `THREE-LICENSE.txt`: licencia MIT de Three.js.
+
+El proyecto no contiene recursos de la aplicación de referencia.

@@ -1,0 +1,203 @@
+<!doctype html>
+<html lang="es">
+  <head>
+    <meta
+      http-equiv="Content-Security-Policy"
+      content="default-src 'none'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; connect-src 'none'; base-uri 'none'; form-action 'none'"
+    />
+    <meta charset="utf-8" />
+    <meta
+      name="viewport"
+      content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover"
+    />
+    <meta name="theme-color" content="#f6f7f5" />
+    <title>Cocina Studio</title>
+    <link rel="stylesheet" href="styles.css" />
+  </head>
+  <body>
+    <header class="app-header">
+      <button id="projectBtn" class="project-btn" aria-label="Proyectos">
+        <span class="brand-mark"><span></span><span></span><span></span></span
+        ><span
+          ><strong id="projectName">Cocina nórdica</strong
+          ><small id="saveStatus">Guardado localmente</small></span
+        ><b class="chevron">⌄</b>
+      </button>
+      <div class="head-actions">
+        <button id="viewMode" class="pill">Vista</button>
+        <button
+          id="undo"
+          class="icon-btn"
+          title="Deshacer"
+          aria-label="Deshacer"
+        >
+          ↶</button
+        ><button
+          id="redo"
+          class="icon-btn"
+          title="Rehacer"
+          aria-label="Rehacer"
+        >
+          ↷</button
+        ><button id="more" class="icon-btn menu-btn" aria-label="Menú">
+          ⋮
+        </button>
+      </div>
+    </header>
+    <div class="mode-bar">
+      <div class="seg" aria-label="Modo de edición">
+        <button id="basic" class="active">Básico</button
+        ><button id="advanced">Avanzado</button>
+      </div>
+      <button id="checkBtn" class="status-pill">
+        <span id="statusDot" class="status-dot"></span
+        ><span id="checkLabel">Verificar diseño</span>
+      </button>
+    </div>
+    <main class="editor">
+      <section class="workspace">
+        <div class="viewport" id="viewport">
+          <button id="cutaway" hidden>Ocultar tabiques</button>
+          <div class="viewport-head">
+            <div class="seg view-seg">
+              <button id="view3d" class="active">3D</button
+              ><button id="view2d">Plano 2D</button>
+            </div>
+            <button
+              id="interior"
+              class="floating"
+              style="
+                width: auto;
+                padding: 0 12px;
+                font-size: 13px;
+                font-weight: 600;
+                margin-left: auto;
+                margin-right: 8px;
+              "
+            >
+              Interior</button
+            ><button
+              class="floating"
+              id="cameraBtn"
+              aria-label="Restablecer vista"
+              title="Restablecer cámara"
+            >
+              ⌗
+            </button>
+          </div>
+          <div id="dock">
+            <button id="catalogToggle" class="pill" aria-expanded="false">
+              ＋ Catálogo</button
+            ><button id="toolsToggle">Herramientas</button>
+          </div>
+          <button id="lensToggle" aria-label="Cámara y vistas">Cámara</button>
+          <button id="fold"></button>
+          <button class="pill" id="exitView">Editar</button>
+          <div id="viewHint" hidden>
+            Toca la pantalla para mostrar los controles
+          </div>
+          <button id="resume" class="pill" hidden></button>
+          <div id="tools" class="pop" hidden></div>
+          <div id="lens" class="pop" hidden></div>
+          <div id="zooms"></div>
+          <div class="canvas-wrap" id="canvasWrap"></div>
+          <canvas
+            id="planOverlay"
+            class="plan-overlay"
+            aria-hidden="true"
+            hidden
+          ></canvas>
+          <div id="renderError" class="render-error" hidden>
+            Tu dispositivo no admite la vista 3D.<br />Prueba a actualizar
+            Android System WebView.
+          </div>
+          <div class="room-label" id="roomLabel">
+            <span></span> 4.80 × 3.80 m · 18.24 m²
+          </div>
+          <div class="viewtools">
+            <button aria-label="Alejar" id="zoomOut">−</button
+            ><button aria-label="Acercar" id="zoomIn">+</button
+            ><button
+              aria-label="Guardar imagen"
+              id="capture"
+              title="Guardar captura"
+            >
+              ▣
+            </button>
+          </div>
+          <div id="selectionBar" class="selection-bar" hidden>
+            <button id="deselect" aria-label="Ocultar selección">⌄</button
+            ><span class="selection-name"
+              ><strong id="selName"></strong><small id="selSize"></small></span
+            ><button id="rotate" aria-label="Girar" title="Girar 90°">↻</button
+            ><button id="duplicate" aria-label="Duplicar" title="Duplicar">
+              ▢</button
+            ><button
+              id="editObject"
+              aria-label="Propiedades"
+              title="Propiedades"
+            >
+              ⚙</button
+            ><button id="deleteObject" class="danger" aria-label="Eliminar">
+              Eliminar
+            </button>
+          </div>
+        </div>
+        <div class="viewport-footer">
+          <span id="gestureHint"
+            >Arrastra para girar · pellizca para acercar</span
+          ><button id="qualityBtn" class="text-btn">
+            Calidad: <b>Alta</b>
+          </button>
+        </div>
+      </section>
+      <aside hidden id="library" class="library">
+        <div class="library-top">
+          <button id="closeCatalog" aria-label="Cerrar catálogo">×</button>
+          <div>
+            <div class="eyebrow">CATÁLOGO</div>
+            <h1>Catálogo</h1>
+          </div>
+          <button id="walls" class="planBtn">Muros</button>
+          <button
+            class="small-icon"
+            id="roomBtn"
+            title="Dimensiones de estancia"
+          >
+            ⚙
+          </button>
+        </div>
+        <div class="tabs" id="catalogTabs">
+          <button class="active" data-tab="cabinets">Muebles</button
+          ><button data-tab="appliances">Electrodomésticos</button
+          ><button data-tab="decor">Detalles</button
+          ><button data-tab="materials">Acabados</button>
+        </div>
+        <div id="catalog" class="catalog"></div>
+        <div class="library-footer">
+          <button id="roomFooter" class="outline">
+            ⌂ <span>Estancia</span></button
+          ><button id="summaryBtn" class="primary">
+            Lista de módulos <span id="itemCount" class="count">0</span>
+          </button>
+        </div>
+      </aside>
+    </main>
+    <div id="toast" class="toast" role="status" aria-live="polite"></div>
+    <div id="overlay" class="overlay" hidden>
+      <section id="sheet" class="sheet" role="dialog" aria-modal="true">
+        <div class="sheet-handle"></div>
+        <div class="sheet-header">
+          <h2 id="sheetTitle"></h2>
+          <button id="minimize" class="icon-btn" aria-label="Minimizar panel">
+            −</button
+          ><button id="closeSheet" class="icon-btn" aria-label="Cerrar">
+            ×
+          </button>
+        </div>
+        <div id="sheetBody" class="sheet-body"></div>
+      </section>
+    </div>
+    <script src="app.js"></script>
+  </body>
+</html>

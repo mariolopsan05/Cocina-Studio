@@ -1,0 +1,11 @@
+node_modules/
+build/
+web/app.js
+*.keystore
+*.jks
+*.apk
+*.idsig
+.env*
+*.pem
+*.key
+local.properties
