@@ -64,6 +64,15 @@ public class MainActivity extends Activity {
         web.addJavascriptInterface(new EditorBridge(), "AndroidBridge");
         setContentView(web);
         web.loadUrl("https://appassets.androidplatform.net/assets/index.html");
+        updates.checkAtLaunch();
+    }
+    @Override protected void onResume() {
+        super.onResume();
+        updates.onResume();
+    }
+    @Override protected void onPause() {
+        updates.onPause();
+        super.onPause();
     }
     class EditorBridge {
         @JavascriptInterface public void checkUpdates(){runOnUiThread(updates::check);}
@@ -125,5 +134,5 @@ public class MainActivity extends Activity {
         if (web == null) { super.onBackPressed(); return; }
         web.evaluateJavascript("window.onNativeBack ? window.onNativeBack() : false", value -> { if (!"true".equals(value)) super.onBackPressed(); });
     }
-    @Override protected void onDestroy() { if (web != null) { web.removeJavascriptInterface("AndroidBridge"); web.destroy(); web = null; } super.onDestroy(); }
+    @Override protected void onDestroy() { updates.onDestroy(); if (web != null) { web.removeJavascriptInterface("AndroidBridge"); web.destroy(); web = null; } super.onDestroy(); }
 }

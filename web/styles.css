@@ -1935,3 +1935,58 @@ small {
 #axes [data-axis=x] { cursor: ew-resize; color: #994b34; }
 #axes [data-axis=z] { color: #305d90; }
 #axes button.moving { background: var(--green); color: white; }
+
+.front-options {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 7px;
+  margin: 18px 0;
+}
+.front-options button {
+  display: grid;
+  place-items: center;
+  gap: 10px;
+  padding: 14px 0;
+  border: 1px solid #dfe6df;
+  border-radius: 12px;
+  font-size: 13px;
+}
+.front-options [aria-pressed=true] {
+  border-color: var(--green);
+  background: #e7f2eb;
+  color: var(--green);
+}
+.front-icon, .oven-option {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+.front-icon i, .front-options i {
+  display: block;
+  width: 48px;
+  height: 58px;
+  background: linear-gradient(120deg,#a4b9a2,#759078);
+  box-shadow: 1px 3px 4px #20362633;
+  border-radius: 2px;
+}
+.front-icon i, [data-front="1"] i {
+  border: 6px solid #96ad94;
+  outline: 1px solid #799277;
+  box-shadow: inset 1px 2px 3px #20362666;
+}
+[data-front="2"] i {
+  background: repeating-linear-gradient(90deg,#81987e,#adc1a5 4px,#516d53 5px);
+}
+.oven-option {
+  gap: 10px;
+  background: #edf4ee;
+  border-radius: 10px;
+  padding: 12px;
+  margin-bottom: 12px;
+  font-size: 14px;
+}
+.oven-option input {
+  width: 21px;
+  height: 21px;
+  accent-color: var(--green);
+}

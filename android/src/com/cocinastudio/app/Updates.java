@@ -16,7 +16,9 @@ final class Updates {
     private static final String PROJECT="mariolopsan05/Cocina-Studio";
     private static final String API="https://api.github.com/repos/"+PROJECT+"/releases/latest";
     private final Activity host;
-    private boolean busy, waiting;
+    private boolean busy, waiting, foreground, manualFeedback;
+    private Runnable pendingPrompt;
+    private AlertDialog prompt;
     Updates(Activity activity){host=activity;}
     private void notice(String msg){Toast.makeText(host,msg,Toast.LENGTH_LONG).show();}
     private void post(Runnable action){host.runOnUiThread(()->{
@@ -53,9 +55,46 @@ final class Updates {
         for(int i=0;i<3;i++){int c=Integer.compare(Integer.parseInt(x[i]),Integer.parseInt(y[i]));if(c!=0)return c;}
         return 0;
     }
-    void check(){
-        if(busy){notice("Ya hay una consulta o descarga en curso.");return;}
-        busy=true;notice("Buscando actualizaciones en GitHub…");
+    void onResume(){
+        foreground=true;
+        if(pendingPrompt!=null){
+            Runnable show=pendingPrompt;
+            pendingPrompt=null;
+            show.run();
+        }
+    }
+    void onPause(){foreground=false;}
+    void onDestroy(){
+        pendingPrompt=null;
+        if(prompt!=null)prompt.dismiss();
+    }
+    private void feedback(String msg){
+        post(()->{if(manualFeedback)notice(msg);});
+    }
+    private void offer(String tag,String installed,String url){
+        if(!foreground){
+            pendingPrompt=()->offer(tag,installed,url);
+            return;
+        }
+        if(prompt!=null && prompt.isShowing())return;
+        prompt=new AlertDialog.Builder(host).setTitle("Cocina Studio "+tag)
+            .setMessage("Tienes la versión "+installed+". ¿Descargar la actualización desde GitHub?")
+            .setNegativeButton("Ahora no",null)
+            .setPositiveButton("Descargar",(dialog,button)->download(url,tag)).show();
+    }
+    void checkAtLaunch(){startCheck(false);}
+    void check(){startCheck(true);}
+    private void startCheck(boolean manual){
+        if(busy){
+            if(manual){
+                manualFeedback=true;
+                notice("Ya hay una consulta o descarga en curso.");
+            }
+            return;
+        }
+        busy=true;
+        manualFeedback=manual;
+        if(manual)notice("Buscando actualizaciones en GitHub…");
         new Thread(()->{
             try{
                 ByteArrayOutputStream data=new ByteArrayOutputStream();
@@ -64,22 +103,20 @@ final class Updates {
                 String tag=release.getString("tag_name");
                 if(!tag.matches("v[0-9]{1,6}\\.[0-9]{1,6}\\.[0-9]{1,6}")||release.optBoolean("draft")||release.optBoolean("prerelease"))throw new IOException();
                 String installed=host.getPackageManager().getPackageInfo(host.getPackageName(),0).versionName;
-                if(compare(tag,installed)<=0){post(()->notice("Ya tienes la última versión disponible."));return;}
+                if(compare(tag,installed)<=0){feedback("Ya tienes la última versión disponible.");return;}
                 String file="Cocina-Studio-"+tag.substring(1)+".apk";
                 JSONArray assets=release.getJSONArray("assets");
                 for(int i=0;i<assets.length();i++){
                     JSONObject asset=assets.getJSONObject(i);
-                    if(!file.equals(asset.getString("name")))continue;
+                    if(!file.equals(asset.getString("name")) || !"uploaded".equals(asset.optString("state")) || asset.optLong("size")<=0)continue;
                     String url="https://github.com/"+PROJECT+"/releases/download/"+tag+"/"+file;
                     if(!url.equalsIgnoreCase(asset.getString("browser_download_url")))throw new IOException();
-                    post(()->new AlertDialog.Builder(host).setTitle("Cocina Studio "+tag)
-                        .setMessage("Tienes la versión "+installed+". ¿Descargar la actualización desde GitHub?")
-                        .setNegativeButton("Ahora no",null).setPositiveButton("Descargar",(dialog,button)->download(url,tag)).show());
+                    post(()->offer(tag,installed,url));
                     return;
                 }
-                post(()->notice("Esta versión aún no tiene un APK disponible."));
-            }catch(FileNotFoundException ex){post(()->notice("No se ha encontrado una versión pública en GitHub."));}
-            catch(Exception ex){post(()->notice("No se pudo consultar GitHub. Comprueba la conexión e inténtalo de nuevo."));}
+                feedback("Esta versión aún no tiene un APK disponible.");
+            }catch(FileNotFoundException ex){feedback("No se ha encontrado una versión pública en GitHub.");}
+            catch(Exception ex){feedback("No se pudo consultar GitHub. Comprueba la conexión e inténtalo de nuevo.");}
         },"update-check").start();
     }
     private void download(String url,String tag){

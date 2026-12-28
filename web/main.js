@@ -161,7 +161,66 @@ function finishSheet(key, person = false) {
   };
   refresh();
 }
+const frontTypes = [
+  "base",
+  "drawers",
+  "corner",
+  "sink",
+  "upper",
+  "tall",
+  "island",
+  "combo",
+  "ovenTall",
+  "cooktop",
+  "fridgeTop",
+];
+const frontNames = ["Liso", "Enmarcado", "Alistonado"];
+function frontStyle(o) {
+  return (
+    o.style ??
+    (frontTypes.includes(o.type) ? current.room.frontStyle : undefined) ??
+    (["door", "fridge", "drawers", "cooktop"].includes(o.type) ? 0 : 1)
+  );
+}
+function frontSheet() {
+  showSheet(
+    "Diseño de todos los frentes",
+    `<p>Aplica el mismo diseño a las puertas de los muebles y los cajones de esta cocina, incluidos los que añadas después. Se conservan los colores, las vitrinas y las puertas de la estancia.</p>
+    <div class="front-options">${frontNames.map((name, i) => `<button data-front="${i}"><i></i>${name}</button>`).join("")}</div>
+    <div class="form-actions"><button class="outline" id="cancelFront">Cancelar</button><button class="primary" id="allFronts">Aplicar a todos</button></div>`,
+  );
+  let choice = current.room.frontStyle ?? 1;
+  const options = [...document.querySelectorAll("[data-front]")];
+  const mark = () =>
+    options.forEach((b, i) =>
+      b.setAttribute("aria-pressed", String(i === choice)),
+    );
+  options.forEach(
+    (b, i) =>
+      (b.onclick = () => {
+        choice = i;
+        mark();
+      }),
+  );
+  mark();
+  $("cancelFront").onclick = closeSheet;
+  $("allFronts").onclick = () => {
+    history();
+    current.room.frontStyle = choice;
+    for (const o of current.items)
+      if (frontTypes.includes(o.type)) o.style = choice;
+    closeSheet();
+    changed();
+    toast("Frentes actualizados · " + frontNames[choice]);
+  };
+}
 function surfaces(c) {
+  const fronts = document.createElement("button");
+  fronts.className = "catalog-card";
+  fronts.innerHTML =
+    '<div class="thumb front-icon"><i></i></div><strong>Diseño de frentes</strong><small>Todos los muebles</small>';
+  fronts.onclick = frontSheet;
+  c.append(fronts);
   for (let [key, label] of [
     ...(selected ? [["object", "Selección"]] : []),
     ["cabinet", "Muebles"],
@@ -223,6 +282,7 @@ const swingTypes = [
   "sink",
   "island",
   "upper",
+  "fridgeTop",
   "glass",
   "tall",
   "ovenTall",
@@ -261,8 +321,7 @@ function settings(o) {
     (o.type === "door" ? '<button id="out">Hacia fuera</button>' : "") +
     '</div><div class="field"><label id="degrees"></label><input type="range" min="0" max="105" step="5" id="opening"></div>';
   $("sheetBody").prepend(el);
-  $("styleSel").value =
-    o.style ?? (["door", "fridge"].includes(o.type) ? 0 : 1);
+  $("styleSel").value = frontStyle(o);
   if (o.type === "fridge") $("styleSel").parentElement.hidden = true;
   $("hinge").value = +!!o.right;
   $("opening").value = o.angle || 0;
@@ -370,6 +429,26 @@ const CATALOG = [
     kind: "tall",
   },
   {
+    id: "fridgeSide",
+    name: "Costado de nevera",
+    cat: "cabinets",
+    w: 0.018,
+    d: 0.68,
+    h: 2.45,
+    y: 0,
+    kind: "fridgeSide",
+  },
+  {
+    id: "fridgeTop",
+    name: "Alto de nevera",
+    cat: "cabinets",
+    w: 0.7,
+    d: 0.68,
+    h: 0.38,
+    y: 2.07,
+    kind: "upper",
+  },
+  {
     id: "shelf",
     name: "Estantería",
     cat: "cabinets",
@@ -435,7 +514,7 @@ const CATALOG = [
     cat: "appliances",
     w: 0.6,
     d: 0.6,
-    h: 0.85,
+    h: 0.9,
     y: 0,
     kind: "washer",
   },
@@ -928,7 +1007,8 @@ function attach(o, reset = false) {
   o.wall = e.id;
   let max = Math.max(0, (e.L - o.w) / 2),
     s = (o.offset = clamp(o.offset || 0, -max, max)),
-    k = e.inner ? 0 : 0.052;
+    k = e.inner ? 0 : -e.t / 2;
+  o.d = e.t;
   o.x = e.x + s * e.dx - k * e.dz;
   o.z = e.z + s * e.dz + k * e.dx;
   o.rot = (e.rot * 180) / Math.PI;
@@ -1459,6 +1539,7 @@ function preset(type, i) {
 function nameOf(o) {
   return (
     defs[o.type].name +
+    (o.ovenDrawer ? " · con cajón" : "") +
     (models[o.type]?.[o.variant] ? " · " + models[o.type][o.variant][0] : "")
   );
 }
@@ -1616,6 +1697,8 @@ function place(type, base = null) {
     base
       ? {
           variant: base.variant,
+          ovenDrawer: !!base.ovenDrawer,
+          worktopIncluded: base.worktopIncluded,
           style: base.style,
           trim: base.trim,
           right: base.right,
@@ -1630,6 +1713,9 @@ function place(type, base = null) {
         }
       : {},
   );
+  if (!base && type === "fridgeTop")
+    o.y = Math.max(0, Math.min(o.y, r.h - o.h));
+  if (!base && type === "fridgeSide") o.h = Math.min(o.h, r.h);
   if (type === "pendant") o.y = r.h - 0.5;
   function tryAt(x, z, rot) {
     Object.assign(o, {
@@ -1965,16 +2051,37 @@ function buildModel(o) {
         );
     }
   }
+  function drawer(x, y, width, height) {
+    const face = new THREE.Group();
+    g.add(face);
+    face.position.set(x, y, front);
+    framed(
+      face,
+      width - 0.008,
+      height - 0.008,
+      cab,
+      false,
+      false,
+      frontStyle(o),
+    );
+    bar(
+      x,
+      y + height / 2 - Math.min(0.055, height / 2),
+      front + 0.026,
+      Math.min(width * 0.55, 0.2),
+    );
+  }
+  function belowOven(height) {
+    const size = o.ovenDrawer ? Math.min(0.21, height * 0.4) : 0;
+    doorPanel(0, (height - size) / 2, w, height - size, front, cab, true);
+    if (size) drawer(0, height - size / 2, w, size);
+  }
   function doorPanel(x, y, ww, hh, zz = front, m = cab, vertical = false) {
-    if (k === "drawers") {
-      relief(g, ww - 0.008, hh - 0.008, 0.025, x, y, zz, m);
-      bar(x, y + hh / 2 - 0.055, zz + 0.018, 0.2);
-      return;
-    }
+    if (k === "drawers") return drawer(x, y, ww, hh);
     let right = x === 0 ? !!o.right : x > 0 !== !!o.right,
       f = leaf(x, y, ww, hh, zz, right),
       s = right ? -1 : 1;
-    framed(f, ww - 0.006, hh - 0.006, m, k === "glass", false, o.style ?? 1);
+    framed(f, ww - 0.006, hh - 0.006, m, k === "glass", false, frontStyle(o));
     let hx = s * (ww / 2 - 0.04),
       hy =
         k === "upper" || k === "glass"
@@ -2048,7 +2155,11 @@ function buildModel(o) {
         inside,
       );
   }
-  if (k === "washer") {
+  if (k === "fridgeSide") {
+    relief(g, w, h, d, 0, h / 2, 0, cab, 0.0015);
+  } else if (k === "washer") {
+    box(g, w + 0.012, 0.035, d + 0.028, 0, h - 0.0175, 0.009, counter);
+    h -= 0.035;
     relief(g, w - 0.008, h - 0.02, d - 0.018, 0, h / 2, -0.009, shell, 0.017);
     relief(g, w - 0.018, h * 0.96, 0.024, 0, h / 2, front, shell, 0.009);
     let radius = Math.min(0.35 * w, 0.25 * h);
@@ -2101,7 +2212,7 @@ function buildModel(o) {
       mh = Math.min(0.39, h * 0.18),
       bottom = h * 0.34,
       upper = bottom + oh + mh;
-    doorPanel(0, bottom / 2, w, bottom);
+    belowOven(bottom);
     doorPanel(0, (h + upper) / 2, w, h - upper);
     for (let micro of [false, true]) {
       let hh = micro ? mh : oh,
@@ -2224,7 +2335,7 @@ function buildModel(o) {
           win ? h / 2 : fh / 2,
           fw,
           fh,
-          d / 2 - 0.015,
+          Math.max(0, d / 2 - 0.03),
           right,
         );
       framed(
@@ -2265,7 +2376,6 @@ function buildModel(o) {
         );
       }
     }
-    if (win) box(g, w + 0.1, 0.032, 0.24, 0, -0.018, 0.046, counter);
   } else if (k === "fridge") {
     carcass(0, h);
     for (let i of [0, 1]) {
@@ -2331,6 +2441,12 @@ function buildModel(o) {
       });
     } else if (k === "cooktop" || k === "dishwasher") {
       if (k === "cooktop") {
+        if (o.ovenDrawer) {
+          const size = Math.min(0.18, bh * 0.24);
+          drawer(0, 0.085 + size / 2, w, size);
+          bh -= size;
+          cy += size / 2;
+        }
         box(
           g,
           w - 0.055,
@@ -2484,7 +2600,7 @@ function buildModel(o) {
     for (let i = 0; i < n; i++) {
       let xx = -w / 2 + (w / n) * (i + 0.5);
       if (k === "ovenTall") {
-        doorPanel(xx, h * 0.21, w / n, h * 0.42, front, cab, true);
+        belowOven(h * 0.42);
         doorPanel(xx, h * 0.82, w / n, h * 0.36, front, cab, true);
         box(
           g,
@@ -2538,7 +2654,11 @@ function buildModel(o) {
         );
   } else if (k === "chair" || k === "stool") {
     let sy = k === "chair" ? Math.min(0.47, h * 0.53) : h - 0.045;
-    box(g, w, 0.055, d, 0, sy, 0, material("#b89970", 0.6, 0, "wood"));
+    const seat =
+      o.color || o.finish
+        ? material(c, 0.6, 0, o.finish || null)
+        : material("#b89970", 0.6, 0, "wood");
+    box(g, w, 0.055, d, 0, sy, 0, seat);
     for (let i of [-1, 1])
       for (let j of [-1, 1])
         box(g, 0.03, sy, 0.03, i * w * 0.36, sy / 2, j * d * 0.36, dark);
@@ -2555,20 +2675,11 @@ function buildModel(o) {
           j * w * 0.19,
           (h + sy) / 2,
           -d * 0.42,
-          cab,
+          seat,
         );
-      box(g, w * 0.9, 0.05, 0.05, 0, h - 0.025, -d * 0.42, cab);
+      box(g, w * 0.9, 0.05, 0.05, 0, h - 0.025, -d * 0.42, seat);
     } else if (k === "chair") {
-      box(
-        g,
-        w * 0.9,
-        h - sy,
-        0.055,
-        0,
-        (h + sy) / 2,
-        -d * 0.42,
-        material("#b89970", 0.6),
-      );
+      box(g, w * 0.9, h - sy, 0.055, 0, (h + sy) / 2, -d * 0.42, seat);
     }
   } else if (k === "plant") {
     cyl(
@@ -2703,7 +2814,7 @@ function wallGeometry(name) {
           0.105,
           x,
           y,
-          name === "back" ? -r.d / 2 - 0.05 : r.d / 2 + 0.05,
+          name === "back" ? -r.d / 2 - 0.0525 : r.d / 2 + 0.0525,
           wallMat,
           false,
         );
@@ -2713,7 +2824,7 @@ function wallGeometry(name) {
           0.105,
           hh,
           ww,
-          name === "left" ? -r.w / 2 - 0.05 : r.w / 2 + 0.05,
+          name === "left" ? -r.w / 2 - 0.0525 : r.w / 2 + 0.0525,
           y,
           x,
           wallMat,
@@ -2728,30 +2839,41 @@ function wallGeometry(name) {
     ),
   );
   let kick = material("#d8d6ca", 0.8);
-  if (isX)
-    box(
-      group,
-      length,
-      0.075,
-      0.028,
-      0,
-      0.037,
-      name === "back" ? -r.d / 2 + 0.012 : r.d / 2 - 0.012,
-      kick,
-      false,
-    );
-  else
-    box(
-      group,
-      0.028,
-      0.075,
-      length,
-      name === "left" ? -r.w / 2 + 0.012 : r.w / 2 - 0.012,
-      0.037,
-      0,
-      kick,
-      false,
-    );
+  for (let i = 1; i < xCuts.length; i++) {
+    const width = xCuts[i] - xCuts[i - 1],
+      mid = (xCuts[i] + xCuts[i - 1]) / 2;
+    if (
+      width < 0.001 ||
+      openings.some(
+        (o) => o.y < 0.075 && Math.abs(mid - (isX ? o.x : o.z)) < o.w / 2,
+      )
+    )
+      continue;
+    if (isX)
+      box(
+        group,
+        width,
+        0.075,
+        0.028,
+        mid,
+        0.037,
+        name === "back" ? -r.d / 2 + 0.012 : r.d / 2 - 0.012,
+        kick,
+        false,
+      );
+    else
+      box(
+        group,
+        0.028,
+        0.075,
+        width,
+        name === "left" ? -r.w / 2 + 0.012 : r.w / 2 - 0.012,
+        0.037,
+        mid,
+        kick,
+        false,
+      );
+  }
   group.userData.wall = name;
   roomWalls.push(group);
   roomGroup.add(group);
@@ -2793,6 +2915,18 @@ function rebuildScene() {
   roomWalls = [];
   meshes.clear();
   let r = current.room;
+  for (const o of current.items) {
+    if (defs[o.type].wall) alignWall(o);
+    if (o.type === "washer" && o.h === 0.85 && !o.worktopIncluded) {
+      const taller = { ...o, h: 0.9 };
+      if (
+        within(taller) &&
+        !current.items.some((b) => overlap(taller, b, 1e-8))
+      )
+        o.h = 0.9;
+      o.worktopIncluded = true;
+    }
+  }
   const floor = material(r.floor, 0.86, 0, r.floorType);
   if (r.poly) planGeometry(r, floor);
   else {
@@ -3708,6 +3842,10 @@ function thumbnail(canvas, d) {
       prism(-w / 2, w / 2, sy, h, -z / 2, -z / 2 + 0.055, main, left, top);
     return;
   }
+  if (k === "fridgeSide") {
+    prism(-w / 2, w / 2, 0, h, -z / 2, z / 2, main, left, top);
+    return;
+  }
   if (k === "window") {
     prism(-w / 2, w / 2, 0, h, -z / 2, z / 2, "#b7cfd5", "#788c8d", "#d5dfe0");
     for (let i of [-w / 2, 0, w / 2])
@@ -3775,6 +3913,17 @@ function thumbnail(canvas, d) {
     );
   }
   if (k === "washer") {
+    prism(
+      -w / 2,
+      w / 2,
+      h - 0.035,
+      h,
+      -z / 2,
+      z / 2 + 0.02,
+      "#baa994",
+      "#afa18f",
+      "#f0e9dd",
+    );
     let [a, b] = p(0, h * 0.44, z / 2);
     ctx.beginPath();
     ctx.ellipse(
@@ -4032,8 +4181,9 @@ function roomSheet() {
 function alignWall(o) {
   if (current.room.poly) return attach(o);
   let r = current.room;
+  o.d = 0.105;
   if (o.wall === "left") {
-    o.x = -r.w / 2 + 0.055;
+    o.x = -r.w / 2 - o.d / 2;
     o.rot = 90;
     o.z = clamp(
       o.z,
@@ -4041,7 +4191,7 @@ function alignWall(o) {
       Math.max(0, r.d / 2 - o.w / 2),
     );
   } else if (o.wall === "right") {
-    o.x = r.w / 2 - 0.055;
+    o.x = r.w / 2 + o.d / 2;
     o.rot = 270;
     o.z = clamp(
       o.z,
@@ -4049,7 +4199,7 @@ function alignWall(o) {
       Math.max(0, r.d / 2 - o.w / 2),
     );
   } else if (o.wall === "front") {
-    o.z = r.d / 2 - 0.055;
+    o.z = r.d / 2 + o.d / 2;
     o.rot = 180;
     o.x = clamp(
       o.x,
@@ -4058,13 +4208,58 @@ function alignWall(o) {
     );
   } else {
     o.wall = "back";
-    o.z = -r.d / 2 + 0.055;
+    o.z = -r.d / 2 - o.d / 2;
     o.rot = 0;
     o.x = clamp(
       o.x,
       -Math.max(0, r.w / 2 - o.w / 2),
       Math.max(0, r.w / 2 - o.w / 2),
     );
+  }
+}
+function fridgeControls(o) {
+  const group = document.createElement("div");
+  group.innerHTML =
+    '<div class="section-label">Añadir a la nevera</div><div class="chip-row"><button id="sideLeft">Costado izquierdo</button><button id="sideRight">Costado derecho</button><button id="aboveFridge">Alto de nevera</button></div>';
+  $("sheetBody").prepend(group);
+  for (const [id, side] of [
+    ["sideLeft", -1],
+    ["sideRight", 1],
+    ["aboveFridge", 0],
+  ]) {
+    $(id).onclick = () => {
+      const y = o.y + o.h + 0.02;
+      const height = Math.min(0.38, current.room.h - y);
+      if (!side && height < 0.15)
+        return toast(
+          "Faltan 150 mm libres sobre la nevera y 20 mm de separación",
+        );
+      const rad = (o.rot * Math.PI) / 180,
+        distance = (side * (o.w + 0.018)) / 2;
+      const part = item(
+        side ? "fridgeSide" : "fridgeTop",
+        o.x + distance * Math.cos(rad),
+        o.z - distance * Math.sin(rad),
+        o.rot,
+        {
+          d: o.d,
+          w: side ? 0.018 : o.w,
+          y: side ? o.y : y,
+          h: side ? Math.max(o.h, y + height - o.y) : height,
+        },
+      );
+      if (!within(part) || current.items.some((b) => overlap(part, b, 1e-8)))
+        return toast(
+          side
+            ? "Deja 18 mm libres en ese lado de la nevera"
+            : "No hay espacio libre sobre la nevera",
+        );
+      history();
+      current.items.push(part);
+      closeSheet();
+      changed();
+      toast(nameOf(part) + " añadido");
+    };
   }
 }
 function objectSheet() {
@@ -4076,6 +4271,35 @@ function objectSheet() {
     `<p>${mode === "advanced" ? "Dimensiones, posición exacta y elevación de este módulo." : "Arrastra X, Y o Z en la selección, o escribe las medidas en milímetros."}</p><div class="fields three">${field("Ancho · mm", "ow", mm(o.w), "number", 80, 5000, 5)}${field("Fondo · mm", "od", mm(o.d), "number", 20, 3000, 5)}${field("Alto · mm", "oh", mm(o.h), "number", 20, 4000, 5)}</div>${wall ? `<div class="field"><label for="wallSide">Pared</label><select id="wallSide"><option value="back">Fondo</option><option value="left">Izquierda</option><option value="right">Derecha</option><option value="front">Frente</option></select></div>` : ""}<div class="section-label">Posición · X y Z desde el centro, Y desde el suelo</div>${wall ? field("Desplazamiento horizontal · mm", "wallPos", mm(o.wall === "left" || o.wall === "right" ? o.z : o.x), "number", -6000, 6000, 5) : `<div class="fields">${field("X · mm", "ox", mm(o.x), "number", -6000, 6000, 5)}${field("Z · mm", "oz", mm(o.z), "number", -6000, 6000, 5)}</div>`}<div class="fields">${field("Y · Altura desde el suelo · mm", "oy", mm(o.y), "number", 0, 5000, 5)}${!wall ? '<div class="field"><label for="angle">Rotación</label><select id="angle"><option value="0">0°</option><option value="90">90°</option><option value="180">180°</option><option value="270">270°</option></select></div>' : ""}</div>${!wall ? '<div class="chip-row"><button id="nBack">Pegar al fondo</button><button id="nLeft">Pegar a izquierda</button><button id="nRight">Pegar a derecha</button><button id="nCenter">Centrar</button></div>' : ""}<div class="field"><label for="objectFinish">Acabado del mueble</label><select id="objectFinish"><option value="">Acabado general</option>${FINISHES.cabinet.map(([label, color]) => `<option value="${color}">${label}</option>`).join("")}</select></div><div class="form-actions"><button id="cancelObj" class="outline">Cancelar</button><button id="applyObj" class="primary">Aplicar cambios</button></div>`,
   );
   settings(o);
+  if (wall) {
+    $("od").disabled = true;
+    document.querySelector('label[for="od"]').textContent = "Muro · mm";
+  }
+  if (o.type === "fridgeSide") {
+    $("ow").min = 10;
+    $("ow").step = 1;
+  }
+  if (["drawers", "cooktop"].includes(o.type)) {
+    const row = document.createElement("div");
+    row.className = "field";
+    row.innerHTML =
+      '<label for="drawerDesign">Diseño del cajón</label><select id="drawerDesign">' +
+      frontNames
+        .map((name, i) => '<option value="' + i + '">' + name + "</option>")
+        .join("") +
+      "</select>";
+    $("sheetBody").prepend(row);
+    $("drawerDesign").value = frontStyle(o);
+  }
+  if (["cooktop", "ovenTall", "combo"].includes(o.type)) {
+    const row = document.createElement("label");
+    row.className = "oven-option";
+    row.innerHTML =
+      '<input id="ovenDrawer" type="checkbox"> Cajón debajo del horno';
+    $("sheetBody").prepend(row);
+    $("ovenDrawer").checked = !!o.ovenDrawer;
+  }
+  if (o.type === "fridge") fridgeControls(o);
   if (models[o.type]) {
     let b = document.createElement("button");
     b.className = "outline";
@@ -4140,7 +4364,7 @@ function objectSheet() {
   }
   $("cancelObj").onclick = closeSheet;
   formAction("applyObj", () => {
-    let w = number("ow", 80, 5000) / 1000,
+    let w = number("ow", o.type === "fridgeSide" ? 10 : 80, 5000) / 1000,
       d = number("od", 20, 3000) / 1000,
       h = number("oh", 20, 4000) / 1000,
       vals = {
@@ -4153,6 +4377,9 @@ function objectSheet() {
         h,
         color: $("objectFinish").value || null,
       };
+    if ($("ovenDrawer")) vals.ovenDrawer = $("ovenDrawer").checked;
+    if ($("drawerDesign")) vals.style = Number($("drawerDesign").value);
+    if (o.type === "washer") vals.worktopIncluded = true;
     if (wall) {
       vals.wall = $("wallSide").value;
       let n = number("wallPos", -6000, 6000) / 1000;
@@ -4202,6 +4429,8 @@ function grouped() {
     let k = [
       o.type,
       o.variant,
+      o.ovenDrawer,
+      frontStyle(o),
       mm(o.w),
       mm(o.d),
       mm(o.h),
@@ -4221,9 +4450,16 @@ function summarySheet() {
   ).length;
   let counters = current.items
     .filter((o) =>
-      ["base", "drawers", "sink", "island", "cooktop", "dishwasher"].includes(
-        o.type,
-      ),
+      [
+        "base",
+        "corner",
+        "washer",
+        "drawers",
+        "sink",
+        "island",
+        "cooktop",
+        "dishwasher",
+      ].includes(o.type),
     )
     .reduce((acc, o) => acc + o.w * o.d, 0);
   showSheet(
@@ -4451,6 +4687,7 @@ function importData(raw) {
     )
       throw new Error("invalid");
     let r = { ...defaultRoom(), ...p.room };
+    if (![0, 1, 2].includes(r.frontStyle)) delete r.frontStyle;
     if (
       ![r.w, r.d, r.h].every(Number.isFinite) ||
       r.w < 1.5 ||
@@ -4468,7 +4705,7 @@ function importData(raw) {
       if (
         !defs[o.type] ||
         ![o.x, o.z, o.w, o.d, o.h, o.y, o.rot].every(Number.isFinite) ||
-        o.w < 0.04 ||
+        o.w < (o.type === "fridgeSide" ? 0.01 : 0.04) ||
         o.w > 5 ||
         o.d < 0.015 ||
         o.d > 3 ||
@@ -4496,6 +4733,8 @@ function importData(raw) {
           (o.type === "glass" && o.style === 4)
             ? o.style
             : undefined,
+        ovenDrawer: !!o.ovenDrawer,
+        worktopIncluded: !!o.worktopIncluded,
         angle: clamp(Number(o.angle) || 0, 0, 105),
         right: !!o.right,
         out: !!o.out,
@@ -4569,7 +4808,7 @@ window.onNativeBack = () => {
 function menuSheet() {
   showSheet(
     "Proyecto",
-    `<button class="menu-row" id="menuRename"><span>Cambiar nombre<small>Renombra el diseño actual</small></span><span class="arrow">›</span></button><button class="menu-row" id="menuRoom"><span>Estancia y medidas<small>Dimensiones de las paredes y altura</small></span><span class="arrow">›</span></button><button class="menu-row" id="menuExport"><span>Exportar proyecto<small>Archivo JSON editable e importable</small></span><span class="arrow">›</span></button><button class="menu-row" id="menuImage"><span>Guardar imagen<small>Vista actual en formato PNG</small></span><span class="arrow">›</span></button><button class="menu-row" id="menuCsv"><span>Exportar inventario<small>CSV para hojas de cálculo</small></span><span class="arrow">›</span></button><button class="menu-row" id="menuQuality"><span>Rendimiento<small>Ajusta sombras y resolución</small></span><span class="arrow">›</span></button><button class="menu-row" id="menuUpdate"><span>Buscar actualizaciones<small>Cocina Studio 0.6.2 · GitHub</small></span><span class="arrow">›</span></button><button class="menu-row" id="menuHelp"><span>Cómo usar Cocina Studio<small>Controles de edición y versión</small></span><span class="arrow">›</span></button>`,
+    `<button class="menu-row" id="menuRename"><span>Cambiar nombre<small>Renombra el diseño actual</small></span><span class="arrow">›</span></button><button class="menu-row" id="menuRoom"><span>Estancia y medidas<small>Dimensiones de las paredes y altura</small></span><span class="arrow">›</span></button><button class="menu-row" id="menuExport"><span>Exportar proyecto<small>Archivo JSON editable e importable</small></span><span class="arrow">›</span></button><button class="menu-row" id="menuImage"><span>Guardar imagen<small>Vista actual en formato PNG</small></span><span class="arrow">›</span></button><button class="menu-row" id="menuCsv"><span>Exportar inventario<small>CSV para hojas de cálculo</small></span><span class="arrow">›</span></button><button class="menu-row" id="menuQuality"><span>Rendimiento<small>Ajusta sombras y resolución</small></span><span class="arrow">›</span></button><button class="menu-row" id="menuUpdate"><span>Buscar actualizaciones<small>Cocina Studio 0.6.3 · GitHub</small></span><span class="arrow">›</span></button><button class="menu-row" id="menuHelp"><span>Cómo usar Cocina Studio<small>Controles de edición y versión</small></span><span class="arrow">›</span></button>`,
   );
   $("menuRename").onclick = () => {
     showSheet(
@@ -4609,7 +4848,7 @@ function menuSheet() {
   $("menuHelp").onclick = () =>
     showSheet(
       "Cómo diseñar",
-      `<p>Vista bloquea la edición y oculta los controles. Toca la pantalla para recuperarlos y pulsa Editar para volver. La flecha superior pliega los menús mientras editas. Usa el botón − para minimizar una ficha sin perder los cambios pendientes.</p><div class="check-row"><span class="check-icon">1</span><div><strong>Define la estancia</strong><p>Abre Herramientas → Estancia para introducir las medidas de las paredes.</p></div></div><div class="check-row"><span class="check-icon">2</span><div><strong>Añade módulos</strong><p>Toca las tarjetas del catálogo. La aplicación busca espacio disponible automáticamente.</p></div></div><div class="check-row"><span class="check-icon">3</span><div><strong>Ajusta y mueve</strong><p>Selecciona un mueble y arrástralo hasta tocar otro. Desliza X a izquierda o derecha, Y para subir o bajar y Z para cambiar el fondo. Toca un eje para escribir su posición en milímetros.</p></div></div><div class="check-row"><span class="check-icon">4</span><div><strong>Revisa el diseño</strong><p>Cambia entre plano y 3D. Puedes ajustar la posición y el giro en ambos modos. Revisa los avisos antes de exportar.</p></div></div><p style="margin-top:15px">Cocina Studio · 0.6.2 · Los proyectos se almacenan en este dispositivo.</p>`,
+      `<p>Vista bloquea la edición y oculta los controles. Toca la pantalla para recuperarlos y pulsa Editar para volver. La flecha superior pliega los menús mientras editas. Usa el botón − para minimizar una ficha sin perder los cambios pendientes.</p><div class="check-row"><span class="check-icon">1</span><div><strong>Define la estancia</strong><p>Abre Herramientas → Estancia para introducir las medidas de las paredes.</p></div></div><div class="check-row"><span class="check-icon">2</span><div><strong>Añade módulos</strong><p>Toca las tarjetas del catálogo. La aplicación busca espacio disponible automáticamente.</p></div></div><div class="check-row"><span class="check-icon">3</span><div><strong>Ajusta y mueve</strong><p>Selecciona un mueble y arrástralo hasta tocar otro. Desliza X a izquierda o derecha, Y para subir o bajar y Z para cambiar el fondo. Toca un eje para escribir su posición en milímetros.</p></div></div><div class="check-row"><span class="check-icon">4</span><div><strong>Revisa el diseño</strong><p>Cambia entre plano y 3D. Puedes ajustar la posición y el giro en ambos modos. Revisa los avisos antes de exportar.</p></div></div><p style="margin-top:15px">Cocina Studio · 0.6.3 · Los proyectos se almacenan en este dispositivo.</p>`,
     );
 }
 function qualitySheet() {
