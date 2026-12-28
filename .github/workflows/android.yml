@@ -1,0 +1,84 @@
+name: Cocina Studio Android
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+    inputs:
+      publish:
+        description: Publicar si la versión es posterior a la última disponible
+        type: boolean
+        default: false
+
+concurrency:
+  group: cocina-android-release
+  cancel-in-progress: false
+
+permissions:
+  contents: read
+
+jobs:
+  android:
+    if: github.repository == 'mariolopsan05/Cocina-Studio' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    environment: android-release
+    permissions:
+      contents: write
+    steps:
+      - name: Obtener código
+        uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          persist-credentials: false
+      - name: Preparar herramientas
+        run: |
+          set -euo pipefail
+          echo "$JAVA_HOME_17_X64/bin" >> "$GITHUB_PATH"
+          echo "JAVA_HOME=$JAVA_HOME_17_X64" >> "$GITHUB_ENV"
+          if [[ ! -x "$ANDROID_HOME/build-tools/35.0.0/aapt2" || ! -f "$ANDROID_HOME/platforms/android-35/android.jar" ]]; then
+            "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" "platforms;android-35" "build-tools;35.0.0"
+          fi
+          npm ci --ignore-scripts --no-audit --no-fund
+          echo "VERSION=$(python3 scripts/version.py)" >> "$GITHUB_ENV"
+      - name: Compilar y comprobar la firma
+        env:
+          SIGNING_KEY: ${{ secrets.COCINA_KEYSTORE }}
+          KEY_PASS: ${{ secrets.COCINA_PASSWORD }}
+        run: |
+          set -euo pipefail
+          umask 077
+          export KEYSTORE="$RUNNER_TEMP/cocina.keystore"
+          trap 'rm -f "$KEYSTORE"' EXIT
+          test -n "$SIGNING_KEY" && test -n "$KEY_PASS" || exit 1
+          printf '%s' "$SIGNING_KEY" | base64 --decode > "$KEYSTORE"
+          unset SIGNING_KEY
+          ./build.sh
+          file="build/Cocina-Studio-$VERSION.apk"
+          "$ANDROID_HOME/build-tools/35.0.0/apksigner" verify --print-certs "$file" > "$RUNNER_TEMP/certificate"
+          grep -Fx 'Signer #1 certificate SHA-256 digest: 4b59d4c0b7c07e7200fbcb3cba72878583a50d66fcc6e5ef88d65bf07307704b' "$RUNNER_TEMP/certificate"
+          sha256sum "$file" >> "$GITHUB_STEP_SUMMARY"
+      - name: Publicar solo versiones nuevas
+        if: github.event_name == 'push' || inputs.publish
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          repo="$GITHUB_REPOSITORY"
+          latest=$(gh api "repos/$repo/releases/latest" --jq .tag_name)
+          [[ "$latest" =~ ^v[0-9]+\.[0-9]+\.[0-9]+$ ]] || exit 1
+          if [[ "v$VERSION" == "$latest" || "$(printf '%s\n' "$latest" "v$VERSION" | sort -V | tail -1)" != "v$VERSION" ]]; then
+            echo "La versión $VERSION ya está publicada o es anterior. No se modifica la publicación." >> "$GITHUB_STEP_SUMMARY"
+            exit 0
+          fi
+          gh api "repos/$repo/contents/android/AndroidManifest.xml?ref=$latest" --jq .content | base64 -d > "$RUNNER_TEMP/previous.xml"
+          python3 - "$RUNNER_TEMP/previous.xml" <<'PY'
+          import sys, xml.etree.ElementTree as ET
+          def code(path):
+              return int(ET.parse(path).getroot().attrib['{http://schemas.android.com/apk/res/android}versionCode'])
+          if code('android/AndroidManifest.xml') <= code(sys.argv[1]):
+              raise SystemExit('versionCode debe aumentar')
+          PY
+          test "$(gh api "repos/$repo/commits/main" --jq .sha)" = "$GITHUB_SHA" || exit 0
+          file="build/Cocina-Studio-$VERSION.apk"
+          gh release create "v$VERSION" "$file" --repo "$repo" --target "$GITHUB_SHA" --latest --title "Cocina Studio $VERSION" --notes "En Cocina Studio abre ⋮ → Buscar actualizaciones. SHA-256 del APK: $(sha256sum "$file" | cut -d' ' -f1)"
+          gh release download "v$VERSION" --repo "$repo" --pattern "Cocina-Studio-$VERSION.apk" --dir "$RUNNER_TEMP/verify"
+          cmp "$file" "$RUNNER_TEMP/verify/Cocina-Studio-$VERSION.apk"
