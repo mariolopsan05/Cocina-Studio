@@ -1905,3 +1905,33 @@ small {
 .frontModel i.glassGrid:after {
   display: none;
 }
+
+#axes {
+  position: absolute;
+  bottom: calc(100% + 6px);
+  left: 50%;
+  transform: translateX(-50%);
+  width: min(100%, 336px);
+  display: flex;
+  padding: 3px;
+  background: var(--surface);
+  border-radius: 15px;
+  box-shadow: var(--soft);
+}
+#axes button {
+  flex: 1;
+  display: grid;
+  place-content: center;
+  height: 45px;
+  gap: 2px;
+  font-size: 12px;
+  font-variant-numeric: tabular-nums;
+  border-radius: 12px;
+  touch-action: none;
+  user-select: none;
+  cursor: ns-resize;
+  color: var(--green);
+}
+#axes [data-axis=x] { cursor: ew-resize; color: #994b34; }
+#axes [data-axis=z] { color: #305d90; }
+#axes button.moving { background: var(--green); color: white; }

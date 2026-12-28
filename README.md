@@ -1,4 +1,4 @@
-# Cocina Studio 0.6.1
+# Cocina Studio 0.6.2
 
 Versión de prueba de un planificador de cocinas original, pensado para Android. Incluye una interfaz en castellano adaptada a orientación vertical y horizontal. El diseño funciona sin conexión. La comprobación de actualizaciones usa Internet solo cuando se solicita.
 
@@ -14,13 +14,17 @@ Para publicar otra versión aumenta versionCode y versionName, firma con la mism
 
 ## Edición
 
+Al arrastrar un mueble se ajusta al contacto con otro y puede deslizarse por su lado libre. El cálculo usa las dimensiones del módulo, sin incluir tiradores, soportes ni el recorrido de las hojas. Si elevas una estantería por encima de un mueble, puedes pasarla por encima y bajarla hasta apoyarla.
+
+En Básico y Avanzado, tanto en 2D como en 3D, selecciona el mueble y desliza sobre X para moverlo a izquierda o derecha, sobre Y para subirlo o bajarlo y sobre Z para ajustar la profundidad. Los ejes siguen el plano de la estancia aunque gires la cámara. Toca un eje para escribir su posición en milímetros. X y Z se miden desde el centro de la estancia e Y desde el suelo.
+
 Toca un objeto y arrástralo en 2D o 3D. Si arrastras fuera de la selección se mueve la cámara. Las puertas y ventanas se desplazan a lo largo del muro asignado. El modo Vista permanece bloqueado para edición.
 
 Muros tiene su propia barra de dibujo, separada de Herramientas. En Catálogo → Electrodomésticos encontrarás Lavadora y Columna horno y microondas. Elige el color del aparato en las propiedades o pulsa Acabados → Selección. El cristal, los mandos y los detalles metálicos conservan sus materiales.
 
 ## Interfaz
 
-El APK admite la actualización directa de la versión 0.4.1. El catálogo empieza plegado. Toca Catálogo para abrirlo o desliza su cabecera hacia abajo para cerrarlo. Cámara agrupa plano, vista 3D, vista interior, centrado y zoom. Herramientas incluye Estancia, modo básico y avanzado, movimiento, comprobaciones, calidad, inventario y exportación de imágenes.
+El APK admite la actualización directa de la versión 0.4.1. El catálogo empieza plegado. Toca Catálogo para abrirlo o desliza su cabecera hacia abajo para cerrarlo. Cámara agrupa plano, vista 3D, vista interior, centrado y zoom. Herramientas incluye Estancia, modo básico y avanzado, comprobaciones, calidad, inventario y exportación de imágenes.
 
 La flecha superior oculta los menús manteniendo la edición. Toca un mueble para recuperar sus acciones. Vista desactiva la selección y la edición, permite girar y acercar y oculta automáticamente la interfaz a los tres segundos. Un toque recupera Cámara y Editar. El botón Atrás también sale de Vista. Minimiza una ficha con − y usa Volver para continuar con los mismos valores. Los cambios pendientes se aplican al confirmar el formulario.
 
@@ -38,7 +42,7 @@ Texturas fotográficas integradas de Poly Haven, con tintado en el editor. Archi
 
 ## Instalación
 
-Instala el APK firmado de desarrollo `Cocina-Studio-0.6.1.apk` en un dispositivo Android 8.0 o posterior. El dispositivo debe disponer de un Android System WebView moderno con WebGL 2 y aceleración gráfica. El archivo no se distribuye a través de Google Play: Android puede solicitar permiso para instalar aplicaciones de esta fuente.
+Instala el APK firmado de desarrollo `Cocina-Studio-0.6.2.apk` en un dispositivo Android 8.0 o posterior. El dispositivo debe disponer de un Android System WebView moderno con WebGL 2 y aceleración gráfica. El archivo no se distribuye a través de Google Play: Android puede solicitar permiso para instalar aplicaciones de esta fuente.
 
 ## Funciones implementadas
 
@@ -51,7 +55,7 @@ Instala el APK firmado de desarrollo `Cocina-Studio-0.6.1.apk` en un dispositivo
 - Historial de deshacer/rehacer, varios proyectos y guardado local automático. Importación y exportación de proyectos JSON, capturas PNG y listado de módulos CSV.
 - Motor 3D WebGL/Three.js y contenedor Android WebView; recursos empaquetados localmente. La consulta de versiones se realiza desde Android. Android presenta el selector de archivos del sistema para importar y exportar.
 
-## Limitaciones de 0.6.1
+## Limitaciones de 0.6.2
 
 Esta es una versión alfa funcional, no un producto industrial certificado. El perímetro admite tramos rectos sin cruces. Los muebles giran en pasos de 90 grados. Las distribuciones automáticas L/U describen la colocación de muebles. Las comprobaciones son aproximadas y no validan normas de ergonomía, instalaciones, aperturas, seguridad ni medidas de fabricación. Los modelos y acabados se renderizan en tiempo real, no renders fotorrealistas ni catálogos comerciales. No hay integración de realidad aumentada, presupuestos de proveedores, despiece industrial, planos de instalaciones, sincronización en la nube o publicación en Play Store. No se ha ejecutado el APK en un teléfono físico ni emulador Android en este entorno; el editor se ha verificado por separado en Chromium con WebGL, y la firma del APK se ha verificado con apksigner.
 
@@ -65,7 +69,7 @@ npm ci
 ./build.sh
 ```
 
-También se pueden establecer `BUILD_TOOLS` y `ANDROID_JAR` como rutas explícitas. Si no está instalado `javac`, establece `ECJ_JAR` con la ruta del compilador Eclipse. El script crea una clave de desarrollo si no existe; no se incluye aquí la clave privada usada para firmar el APK entregado. Para distribuir y actualizar una aplicación comercial, firma todas las versiones con la misma clave propia y utiliza el proceso de publicación oficial. El resultado estará en `build/Cocina-Studio-0.6.1.apk`.
+También se pueden establecer `BUILD_TOOLS` y `ANDROID_JAR` como rutas explícitas. Si no está instalado `javac`, establece `ECJ_JAR` con la ruta del compilador Eclipse. El script crea una clave de desarrollo si no existe; no se incluye aquí la clave privada usada para firmar el APK entregado. Para distribuir y actualizar una aplicación comercial, firma todas las versiones con la misma clave propia y utiliza el proceso de publicación oficial. El resultado estará en `build/Cocina-Studio-0.6.2.apk`.
 
 Para probar únicamente el editor web:
 
@@ -90,10 +94,10 @@ El proyecto no contiene recursos de la aplicación de referencia.
 
 ## Publicación con GitHub Actions
 
-Para preparar una versión nueva con los cambios ya revisados, ejecuta `python3 scripts/version.py 0.6.2` con el número que corresponda. El script incrementa el código interno de Android y ajusta la versión del editor y del proyecto. Revisa los cambios, crea el commit y súbelo a main.
+Para preparar una versión nueva con los cambios ya revisados, ejecuta `python3 scripts/version.py 0.6.3` con el número que corresponda. El script incrementa el código interno de Android y ajusta la versión del editor y del proyecto. Revisa los cambios, crea el commit y súbelo a main.
 
 El flujo Cocina Studio Android compila y verifica el APK. Solo crea una publicación estable cuando la versión es posterior a la última publicada y el código interno aumenta. Cada APK usa el nombre que espera el actualizador. Para repetir una prueba sin publicar, en Actions elige Run workflow en main y deja desmarcada la opción de publicación.
 
-El entorno android-release necesita los secretos COCINA_KEYSTORE (almacén en base64) y COCINA_PASSWORD (contraseña). Mantén una copia de seguridad privada de la clave de firma. La verificación comprueba la huella del certificado usado en la versión 0.6.1. Nunca añadas el almacén, las contraseñas ni tokens al repositorio.
+El entorno android-release necesita los secretos COCINA_KEYSTORE (almacén en base64) y COCINA_PASSWORD (contraseña). Mantén una copia de seguridad privada de la clave de firma. La verificación comprueba la huella del certificado original de las actualizaciones. Nunca añadas el almacén, las contraseñas ni tokens al repositorio.
 
 Si faltan los dos secretos se hace una prueba con una firma temporal que nunca se publica. Si falta solo uno, la ejecución falla.

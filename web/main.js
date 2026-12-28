@@ -1,3 +1,4 @@
+import { obstacles, move } from "./movement.mjs";
 import * as THREE from "three";
 import { OrbitControls } from "three/addons/controls/OrbitControls.js";
 const $ = (id) => document.getElementById(id),
@@ -3158,7 +3159,101 @@ function pick(e) {
     );
   return hit?.object?.userData?.itemId || null;
 }
+function blockers(o) {
+  return obstacles(
+    o,
+    current.items.filter((b) => !defs[b.type].wall),
+    footprint,
+    current.room.poly ? segments(current.room) : [],
+  );
+}
+function constrained(o, target, boxes, magnet) {
+  const f = footprint(o),
+    r = current.room;
+  const x = Math.max(0, (r.w - f.w) / 2),
+    z = Math.max(0, (r.d - f.d) / 2);
+  const pos = move(
+    o,
+    {
+      x: clamp(target.x, -x, x),
+      y: clamp(target.y, 0, Math.max(0, r.h - o.h)),
+      z: clamp(target.z, -z, z),
+    },
+    boxes,
+    magnet,
+  );
+  if (!within({ ...o, ...pos })) return { x: o.x, y: o.y, z: o.z };
+  return pos;
+}
+function axisValues(o) {
+  for (const b of $("axes").children)
+    b.lastElementChild.textContent = mm(o[b.dataset.axis]) + " mm";
+}
+function previewMove(o) {
+  meshes.get(o.id)?.position.set(o.x, o.y, o.z);
+  const shadow = roomGroup.children.find((m) => m.userData.shadowId === o.id);
+  if (shadow) {
+    shadow.position.set(o.x, 0.004, o.z);
+    shadow.visible = o.y <= 0.01;
+  }
+  axisValues(o);
+  selectionBox?.update();
+  invalidate();
+}
+function setupAxes() {
+  let track;
+  for (const b of $("axes").children) {
+    const axis = b.dataset.axis;
+    b.onpointerdown = (e) => {
+      const o = current.items.find((v) => v.id === selected);
+      if (!o || e.button !== 0 || track || dragState || !e.isPrimary) return;
+      b.setPointerCapture(e.pointerId);
+      track = {
+        o,
+        id: e.pointerId,
+        x: e.clientX,
+        y: e.clientY,
+        origin: o[axis],
+        boxes: blockers(o),
+        saved: false,
+      };
+      b.classList.add("moving");
+    };
+    b.onpointermove = (e) => {
+      if (track?.id !== e.pointerId) return;
+      const { o, x, y, origin, boxes } = track;
+      const pixels =
+        axis === "x"
+          ? e.clientX - x
+          : (e.clientY - y) * (axis === "y" ? -1 : 1);
+      if (!track.saved && Math.abs(pixels) < 4) return;
+      if (!track.saved) {
+        history();
+        track.saved = true;
+      }
+      const target = { ...o, [axis]: origin + snap(pixels / 100) };
+      Object.assign(o, constrained(o, target, boxes));
+      previewMove(o);
+    };
+    b.onpointerup =
+      b.onpointercancel =
+      b.onlostpointercapture =
+        (e) => {
+          if (track?.id !== e.pointerId) return;
+          const { saved, o } = track;
+          track = null;
+          b.classList.remove("moving");
+          if (saved) changed(axis === "y");
+          else if (e.type === "pointerup" && selected === o.id) {
+            objectSheet();
+            $("o" + axis)?.focus();
+            $("o" + axis)?.select();
+          }
+        };
+  }
+}
 function setupPointer() {
+  setupAxes();
   function unlock() {
     controls.enablePan = true;
     controls.enableRotate = view === "3d";
@@ -3203,6 +3298,7 @@ function setupPointer() {
         controls.enablePan = false;
         dragState = {
           item: o,
+          boxes: defs[o.type].wall ? null : blockers(o),
           dx: o.x - pt.x,
           dz: o.z - pt.z,
           startX: o.x,
@@ -3221,7 +3317,6 @@ function setupPointer() {
     screenRay(e);
     if (!raycaster.ray.intersectPlane(plane, p)) return;
     let o = dragState.item,
-      f = footprint(o),
       r = current.room;
     if (
       !dragState.saved &&
@@ -3244,23 +3339,21 @@ function setupPointer() {
       }
       alignWall(o);
     } else {
-      o.x = clamp(
-        snap(p.x + dragState.dx),
-        -r.w / 2 + f.w / 2,
-        r.w / 2 - f.w / 2,
-      );
-      o.z = clamp(
-        snap(p.z + dragState.dz),
-        -r.d / 2 + f.d / 2,
-        r.d / 2 - f.d / 2,
+      const { startX, startZ, dx, dz, boxes } = dragState;
+      Object.assign(
+        o,
+        constrained(
+          o,
+          {
+            x: startX + snap(p.x + dx - startX),
+            y: o.y,
+            z: startZ + snap(p.z + dz - startZ),
+          },
+          boxes,
+        ),
       );
     }
-    meshes.get(o.id)?.position.set(o.x, o.y, o.z);
-    roomGroup.children
-      .find((m) => m.userData.shadowId === o.id)
-      ?.position.set(o.x, 0.004, o.z);
-    selectionBox?.update();
-    invalidate();
+    previewMove(o);
   });
   function end(e) {
     unlock();
@@ -3324,6 +3417,8 @@ function updateSelectionUI() {
   $("selectionBar").hidden = !o;
   $("roomLabel").hidden = false;
   if (o) {
+    $("axes").hidden = !!defs[o.type].wall;
+    axisValues(o);
     $("selName").textContent = nameOf(o);
     $("selSize").textContent = `${mm(o.w)} × ${mm(o.d)} × ${mm(o.h)} mm`;
     $("rotate").disabled = !!defs[o.type].wall;
@@ -3978,7 +4073,7 @@ function objectSheet() {
   let wall = defs[o.type].wall;
   showSheet(
     nameOf(o),
-    `<p>${mode === "advanced" ? "Dimensiones, posición exacta y elevación de este módulo." : "Cambia las dimensiones del módulo o su acabado."}</p><div class="fields three">${field("Ancho · mm", "ow", mm(o.w), "number", 80, 5000, 5)}${field("Fondo · mm", "od", mm(o.d), "number", 20, 3000, 5)}${field("Alto · mm", "oh", mm(o.h), "number", 20, 4000, 5)}</div>${wall ? `<div class="field"><label for="wallSide">Pared</label><select id="wallSide"><option value="back">Fondo</option><option value="left">Izquierda</option><option value="right">Derecha</option><option value="front">Frente</option></select></div>` : ""}${mode === "advanced" || wall ? `<div class="section-label">Posición (desde el centro)</div>${wall ? field("Desplazamiento horizontal · mm", "wallPos", mm(o.wall === "left" || o.wall === "right" ? o.z : o.x), "number", -6000, 6000, 5) : `<div class="fields">${field("X · mm", "ox", mm(o.x), "number", -6000, 6000, 5)}${field("Z · mm", "oz", mm(o.z), "number", -6000, 6000, 5)}</div>`}<div class="fields">${field("Elevación · mm", "oy", mm(o.y), "number", 0, 5000, 5)}${!wall ? '<div class="field"><label for="angle">Rotación</label><select id="angle"><option value="0">0°</option><option value="90">90°</option><option value="180">180°</option><option value="270">270°</option></select></div>' : ""}</div>${!wall ? '<div class="chip-row"><button id="nBack">Pegar al fondo</button><button id="nLeft">Pegar a izquierda</button><button id="nRight">Pegar a derecha</button><button id="nCenter">Centrar</button></div>' : ""}` : ""}<div class="field"><label for="objectFinish">Acabado del mueble</label><select id="objectFinish"><option value="">Acabado general</option>${FINISHES.cabinet.map(([label, color]) => `<option value="${color}">${label}</option>`).join("")}</select></div><div class="form-actions"><button id="cancelObj" class="outline">Cancelar</button><button id="applyObj" class="primary">Aplicar cambios</button></div>`,
+    `<p>${mode === "advanced" ? "Dimensiones, posición exacta y elevación de este módulo." : "Arrastra X, Y o Z en la selección, o escribe las medidas en milímetros."}</p><div class="fields three">${field("Ancho · mm", "ow", mm(o.w), "number", 80, 5000, 5)}${field("Fondo · mm", "od", mm(o.d), "number", 20, 3000, 5)}${field("Alto · mm", "oh", mm(o.h), "number", 20, 4000, 5)}</div>${wall ? `<div class="field"><label for="wallSide">Pared</label><select id="wallSide"><option value="back">Fondo</option><option value="left">Izquierda</option><option value="right">Derecha</option><option value="front">Frente</option></select></div>` : ""}<div class="section-label">Posición · X y Z desde el centro, Y desde el suelo</div>${wall ? field("Desplazamiento horizontal · mm", "wallPos", mm(o.wall === "left" || o.wall === "right" ? o.z : o.x), "number", -6000, 6000, 5) : `<div class="fields">${field("X · mm", "ox", mm(o.x), "number", -6000, 6000, 5)}${field("Z · mm", "oz", mm(o.z), "number", -6000, 6000, 5)}</div>`}<div class="fields">${field("Y · Altura desde el suelo · mm", "oy", mm(o.y), "number", 0, 5000, 5)}${!wall ? '<div class="field"><label for="angle">Rotación</label><select id="angle"><option value="0">0°</option><option value="90">90°</option><option value="180">180°</option><option value="270">270°</option></select></div>' : ""}</div>${!wall ? '<div class="chip-row"><button id="nBack">Pegar al fondo</button><button id="nLeft">Pegar a izquierda</button><button id="nRight">Pegar a derecha</button><button id="nCenter">Centrar</button></div>' : ""}<div class="field"><label for="objectFinish">Acabado del mueble</label><select id="objectFinish"><option value="">Acabado general</option>${FINISHES.cabinet.map(([label, color]) => `<option value="${color}">${label}</option>`).join("")}</select></div><div class="form-actions"><button id="cancelObj" class="outline">Cancelar</button><button id="applyObj" class="primary">Aplicar cambios</button></div>`,
   );
   settings(o);
   if (models[o.type]) {
@@ -4065,11 +4160,25 @@ function objectSheet() {
       if (current.room.poly) vals.offset = n;
       if (["left", "right"].includes(vals.wall)) vals.z = n;
       else vals.x = n;
-    } else if (mode === "advanced") {
+    } else {
       vals.x = number("ox", -6000, 6000) / 1000;
       vals.z = number("oz", -6000, 6000) / 1000;
       vals.y = number("oy", 0, 5000) / 1000;
       vals.rot = Number($("angle").value);
+      const next = { ...o, ...vals };
+      if (
+        ["x", "y", "z", "w", "h", "d"].some((k) => mm(next[k]) !== mm(o[k])) ||
+        vals.rot !== o.rot
+      ) {
+        if (
+          !within(next) ||
+          next.y + next.h > current.room.h + 1e-8 ||
+          current.items.some((b) => overlap(next, b, 1e-8))
+        ) {
+          toast("No hay espacio libre en esa posición");
+          return;
+        }
+      }
     }
     editSelected((item) => {
       Object.assign(item, vals);
@@ -4382,7 +4491,11 @@ function importData(raw) {
         h: o.h,
         y: o.y,
         color: /^#[\da-f]{6}$/i.test(o.color || "") ? o.color : null,
-        style: ([0, 1, 2, 3].includes(o.style) || (o.type === "glass" && o.style === 4)) ? o.style : undefined,
+        style:
+          [0, 1, 2, 3].includes(o.style) ||
+          (o.type === "glass" && o.style === 4)
+            ? o.style
+            : undefined,
         angle: clamp(Number(o.angle) || 0, 0, 105),
         right: !!o.right,
         out: !!o.out,
@@ -4456,7 +4569,7 @@ window.onNativeBack = () => {
 function menuSheet() {
   showSheet(
     "Proyecto",
-    `<button class="menu-row" id="menuRename"><span>Cambiar nombre<small>Renombra el diseño actual</small></span><span class="arrow">›</span></button><button class="menu-row" id="menuRoom"><span>Estancia y medidas<small>Dimensiones de las paredes y altura</small></span><span class="arrow">›</span></button><button class="menu-row" id="menuExport"><span>Exportar proyecto<small>Archivo JSON editable e importable</small></span><span class="arrow">›</span></button><button class="menu-row" id="menuImage"><span>Guardar imagen<small>Vista actual en formato PNG</small></span><span class="arrow">›</span></button><button class="menu-row" id="menuCsv"><span>Exportar inventario<small>CSV para hojas de cálculo</small></span><span class="arrow">›</span></button><button class="menu-row" id="menuQuality"><span>Rendimiento<small>Ajusta sombras y resolución</small></span><span class="arrow">›</span></button><button class="menu-row" id="menuUpdate"><span>Buscar actualizaciones<small>Cocina Studio 0.6.1 · GitHub</small></span><span class="arrow">›</span></button><button class="menu-row" id="menuHelp"><span>Cómo usar Cocina Studio<small>Controles de edición y versión</small></span><span class="arrow">›</span></button>`,
+    `<button class="menu-row" id="menuRename"><span>Cambiar nombre<small>Renombra el diseño actual</small></span><span class="arrow">›</span></button><button class="menu-row" id="menuRoom"><span>Estancia y medidas<small>Dimensiones de las paredes y altura</small></span><span class="arrow">›</span></button><button class="menu-row" id="menuExport"><span>Exportar proyecto<small>Archivo JSON editable e importable</small></span><span class="arrow">›</span></button><button class="menu-row" id="menuImage"><span>Guardar imagen<small>Vista actual en formato PNG</small></span><span class="arrow">›</span></button><button class="menu-row" id="menuCsv"><span>Exportar inventario<small>CSV para hojas de cálculo</small></span><span class="arrow">›</span></button><button class="menu-row" id="menuQuality"><span>Rendimiento<small>Ajusta sombras y resolución</small></span><span class="arrow">›</span></button><button class="menu-row" id="menuUpdate"><span>Buscar actualizaciones<small>Cocina Studio 0.6.2 · GitHub</small></span><span class="arrow">›</span></button><button class="menu-row" id="menuHelp"><span>Cómo usar Cocina Studio<small>Controles de edición y versión</small></span><span class="arrow">›</span></button>`,
   );
   $("menuRename").onclick = () => {
     showSheet(
@@ -4496,7 +4609,7 @@ function menuSheet() {
   $("menuHelp").onclick = () =>
     showSheet(
       "Cómo diseñar",
-      `<p>Vista bloquea la edición y oculta los controles. Toca la pantalla para recuperarlos y pulsa Editar para volver. La flecha superior pliega los menús mientras editas. Usa el botón − para minimizar una ficha sin perder los cambios pendientes.</p><div class="check-row"><span class="check-icon">1</span><div><strong>Define la estancia</strong><p>Abre Herramientas → Estancia para introducir las medidas de las paredes.</p></div></div><div class="check-row"><span class="check-icon">2</span><div><strong>Añade módulos</strong><p>Toca las tarjetas del catálogo. La aplicación busca espacio disponible automáticamente.</p></div></div><div class="check-row"><span class="check-icon">3</span><div><strong>Ajusta y mueve</strong><p>Toca un módulo para seleccionarlo. Arrástralo directamente para moverlo, o usa la rueda de propiedades para cambiar dimensiones.</p></div></div><div class="check-row"><span class="check-icon">4</span><div><strong>Revisa el diseño</strong><p>Cambia entre plano y 3D. En Avanzado puedes introducir coordenadas, elevación y giro exactos. Revisa los avisos antes de exportar.</p></div></div><p style="margin-top:15px">Cocina Studio · 0.6.1 · Los proyectos se almacenan en este dispositivo.</p>`,
+      `<p>Vista bloquea la edición y oculta los controles. Toca la pantalla para recuperarlos y pulsa Editar para volver. La flecha superior pliega los menús mientras editas. Usa el botón − para minimizar una ficha sin perder los cambios pendientes.</p><div class="check-row"><span class="check-icon">1</span><div><strong>Define la estancia</strong><p>Abre Herramientas → Estancia para introducir las medidas de las paredes.</p></div></div><div class="check-row"><span class="check-icon">2</span><div><strong>Añade módulos</strong><p>Toca las tarjetas del catálogo. La aplicación busca espacio disponible automáticamente.</p></div></div><div class="check-row"><span class="check-icon">3</span><div><strong>Ajusta y mueve</strong><p>Selecciona un mueble y arrástralo hasta tocar otro. Desliza X a izquierda o derecha, Y para subir o bajar y Z para cambiar el fondo. Toca un eje para escribir su posición en milímetros.</p></div></div><div class="check-row"><span class="check-icon">4</span><div><strong>Revisa el diseño</strong><p>Cambia entre plano y 3D. Puedes ajustar la posición y el giro en ambos modos. Revisa los avisos antes de exportar.</p></div></div><p style="margin-top:15px">Cocina Studio · 0.6.2 · Los proyectos se almacenan en este dispositivo.</p>`,
     );
 }
 function qualitySheet() {
