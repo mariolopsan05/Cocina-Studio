@@ -1,4 +1,4 @@
-# Cocina Studio 0.6.0
+# Cocina Studio 0.6.1
 
 Versión de prueba de un planificador de cocinas original, pensado para Android. Incluye una interfaz en castellano adaptada a orientación vertical y horizontal. El diseño funciona sin conexión. La comprobación de actualizaciones usa Internet solo cuando se solicita.
 
@@ -6,9 +6,9 @@ Versión de prueba de un planificador de cocinas original, pensado para Android.
 
 ## Actualización y vitrinas
 
-Instala la versión 0.6.0 sobre la 0.5.0. A partir de esta versión abre ⋮ → Buscar actualizaciones. Si hay una versión más reciente, confirma la descarga. La aplicación comprueba el identificador, la versión y la firma del APK antes de abrir el instalador. Android puede pedir permiso para instalar desde esta fuente. La app consulta GitHub y no envía tus diseños.
+Desde la versión 0.6.0 abre ⋮ → Buscar actualizaciones. Si hay una versión más reciente, confirma la descarga. La aplicación comprueba el identificador, la versión y la firma del APK antes de abrir el instalador. Android puede pedir permiso para instalar desde esta fuente. La app consulta GitHub y no envía tus diseños.
 
-Las seis vitrinas tienen cuarterones en cada hoja. Selecciona la vitrina, abre Propiedades y elige una cuadrícula de 2 × 2, 2 × 3, 3 × 3 o 3 × 4.
+Las seis vitrinas admiten cristal liso o con cuarterones. Selecciona la vitrina, abre Propiedades y elige Cristal liso o una cuadrícula de 2 × 2, 2 × 3, 3 × 3 o 3 × 4.
 
 Para publicar otra versión aumenta versionCode y versionName, firma con la misma clave privada y crea una publicación estable en GitHub con etiqueta vX.Y.Z y adjunto Cocina-Studio-X.Y.Z.apk. No incluyas claves ni credenciales en el repositorio.
 
@@ -38,7 +38,7 @@ Texturas fotográficas integradas de Poly Haven, con tintado en el editor. Archi
 
 ## Instalación
 
-Instala el APK firmado de desarrollo `Cocina-Studio-0.6.0.apk` en un dispositivo Android 8.0 o posterior. El dispositivo debe disponer de un Android System WebView moderno con WebGL 2 y aceleración gráfica. El archivo no se distribuye a través de Google Play: Android puede solicitar permiso para instalar aplicaciones de esta fuente.
+Instala el APK firmado de desarrollo `Cocina-Studio-0.6.1.apk` en un dispositivo Android 8.0 o posterior. El dispositivo debe disponer de un Android System WebView moderno con WebGL 2 y aceleración gráfica. El archivo no se distribuye a través de Google Play: Android puede solicitar permiso para instalar aplicaciones de esta fuente.
 
 ## Funciones implementadas
 
@@ -51,7 +51,7 @@ Instala el APK firmado de desarrollo `Cocina-Studio-0.6.0.apk` en un dispositivo
 - Historial de deshacer/rehacer, varios proyectos y guardado local automático. Importación y exportación de proyectos JSON, capturas PNG y listado de módulos CSV.
 - Motor 3D WebGL/Three.js y contenedor Android WebView; recursos empaquetados localmente. La consulta de versiones se realiza desde Android. Android presenta el selector de archivos del sistema para importar y exportar.
 
-## Limitaciones de 0.6.0
+## Limitaciones de 0.6.1
 
 Esta es una versión alfa funcional, no un producto industrial certificado. El perímetro admite tramos rectos sin cruces. Los muebles giran en pasos de 90 grados. Las distribuciones automáticas L/U describen la colocación de muebles. Las comprobaciones son aproximadas y no validan normas de ergonomía, instalaciones, aperturas, seguridad ni medidas de fabricación. Los modelos y acabados se renderizan en tiempo real, no renders fotorrealistas ni catálogos comerciales. No hay integración de realidad aumentada, presupuestos de proveedores, despiece industrial, planos de instalaciones, sincronización en la nube o publicación en Play Store. No se ha ejecutado el APK en un teléfono físico ni emulador Android en este entorno; el editor se ha verificado por separado en Chromium con WebGL, y la firma del APK se ha verificado con apksigner.
 
@@ -65,7 +65,7 @@ npm ci
 ./build.sh
 ```
 
-También se pueden establecer `BUILD_TOOLS` y `ANDROID_JAR` como rutas explícitas. Si no está instalado `javac`, establece `ECJ_JAR` con la ruta del compilador Eclipse. El script crea una clave de desarrollo si no existe; no se incluye aquí la clave privada usada para firmar el APK entregado. Para distribuir y actualizar una aplicación comercial, firma todas las versiones con la misma clave propia y utiliza el proceso de publicación oficial. El resultado estará en `build/Cocina-Studio-0.6.0.apk`.
+También se pueden establecer `BUILD_TOOLS` y `ANDROID_JAR` como rutas explícitas. Si no está instalado `javac`, establece `ECJ_JAR` con la ruta del compilador Eclipse. El script crea una clave de desarrollo si no existe; no se incluye aquí la clave privada usada para firmar el APK entregado. Para distribuir y actualizar una aplicación comercial, firma todas las versiones con la misma clave propia y utiliza el proceso de publicación oficial. El resultado estará en `build/Cocina-Studio-0.6.1.apk`.
 
 Para probar únicamente el editor web:
 

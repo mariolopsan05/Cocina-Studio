@@ -25,5 +25,5 @@ fi
 (cd build/dex && zip -q -u ../unsigned.apk classes.dex)
 "$BUILD_TOOLS/zipalign" -f -p 4 build/unsigned.apk build/aligned.apk
 if [[ ! -f "$KEYSTORE" ]]; then keytool -genkeypair -keystore "$KEYSTORE" -storepass "$KEY_PASS" -keypass "$KEY_PASS" -alias "$KEY_ALIAS" -keyalg RSA -keysize 2048 -validity 10000 -dname 'CN=Cocina Studio Development, O=Development, C=ES' >/dev/null 2>&1; fi
-"$BUILD_TOOLS/apksigner" sign --ks "$KEYSTORE" --ks-key-alias "$KEY_ALIAS" --ks-pass "pass:$KEY_PASS" --key-pass "pass:$KEY_PASS" --out build/Cocina-Studio-0.6.0.apk build/aligned.apk
-"$BUILD_TOOLS/apksigner" verify --verbose build/Cocina-Studio-0.6.0.apk
+"$BUILD_TOOLS/apksigner" sign --ks "$KEYSTORE" --ks-key-alias "$KEY_ALIAS" --ks-pass "pass:$KEY_PASS" --key-pass "pass:$KEY_PASS" --out build/Cocina-Studio-0.6.1.apk build/aligned.apk
+"$BUILD_TOOLS/apksigner" verify --verbose build/Cocina-Studio-0.6.1.apk

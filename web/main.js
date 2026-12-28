@@ -241,6 +241,7 @@ function settings(o) {
           "Cuadrícula 2 × 3",
           "Cuadrícula 3 × 3",
           "Cuadrícula 3 × 4",
+          "Cristal liso",
         ]
       : o.type === "fridge"
         ? ["Acero", "Color personalizado"]
@@ -1934,6 +1935,7 @@ function buildModel(o) {
         [2, 3],
         [3, 3],
         [3, 4],
+        [1, 1],
       ][style] || [2, 3];
       const width = W - 2 * t,
         height = H - 2 * t,
@@ -4380,7 +4382,7 @@ function importData(raw) {
         h: o.h,
         y: o.y,
         color: /^#[\da-f]{6}$/i.test(o.color || "") ? o.color : null,
-        style: [0, 1, 2, 3].includes(o.style) ? o.style : undefined,
+        style: ([0, 1, 2, 3].includes(o.style) || (o.type === "glass" && o.style === 4)) ? o.style : undefined,
         angle: clamp(Number(o.angle) || 0, 0, 105),
         right: !!o.right,
         out: !!o.out,
@@ -4454,7 +4456,7 @@ window.onNativeBack = () => {
 function menuSheet() {
   showSheet(
     "Proyecto",
-    `<button class="menu-row" id="menuRename"><span>Cambiar nombre<small>Renombra el diseño actual</small></span><span class="arrow">›</span></button><button class="menu-row" id="menuRoom"><span>Estancia y medidas<small>Dimensiones de las paredes y altura</small></span><span class="arrow">›</span></button><button class="menu-row" id="menuExport"><span>Exportar proyecto<small>Archivo JSON editable e importable</small></span><span class="arrow">›</span></button><button class="menu-row" id="menuImage"><span>Guardar imagen<small>Vista actual en formato PNG</small></span><span class="arrow">›</span></button><button class="menu-row" id="menuCsv"><span>Exportar inventario<small>CSV para hojas de cálculo</small></span><span class="arrow">›</span></button><button class="menu-row" id="menuQuality"><span>Rendimiento<small>Ajusta sombras y resolución</small></span><span class="arrow">›</span></button><button class="menu-row" id="menuUpdate"><span>Buscar actualizaciones<small>Cocina Studio 0.6.0 · GitHub</small></span><span class="arrow">›</span></button><button class="menu-row" id="menuHelp"><span>Cómo usar Cocina Studio<small>Controles de edición y versión</small></span><span class="arrow">›</span></button>`,
+    `<button class="menu-row" id="menuRename"><span>Cambiar nombre<small>Renombra el diseño actual</small></span><span class="arrow">›</span></button><button class="menu-row" id="menuRoom"><span>Estancia y medidas<small>Dimensiones de las paredes y altura</small></span><span class="arrow">›</span></button><button class="menu-row" id="menuExport"><span>Exportar proyecto<small>Archivo JSON editable e importable</small></span><span class="arrow">›</span></button><button class="menu-row" id="menuImage"><span>Guardar imagen<small>Vista actual en formato PNG</small></span><span class="arrow">›</span></button><button class="menu-row" id="menuCsv"><span>Exportar inventario<small>CSV para hojas de cálculo</small></span><span class="arrow">›</span></button><button class="menu-row" id="menuQuality"><span>Rendimiento<small>Ajusta sombras y resolución</small></span><span class="arrow">›</span></button><button class="menu-row" id="menuUpdate"><span>Buscar actualizaciones<small>Cocina Studio 0.6.1 · GitHub</small></span><span class="arrow">›</span></button><button class="menu-row" id="menuHelp"><span>Cómo usar Cocina Studio<small>Controles de edición y versión</small></span><span class="arrow">›</span></button>`,
   );
   $("menuRename").onclick = () => {
     showSheet(
@@ -4494,7 +4496,7 @@ function menuSheet() {
   $("menuHelp").onclick = () =>
     showSheet(
       "Cómo diseñar",
-      `<p>Vista bloquea la edición y oculta los controles. Toca la pantalla para recuperarlos y pulsa Editar para volver. La flecha superior pliega los menús mientras editas. Usa el botón − para minimizar una ficha sin perder los cambios pendientes.</p><div class="check-row"><span class="check-icon">1</span><div><strong>Define la estancia</strong><p>Abre Herramientas → Estancia para introducir las medidas de las paredes.</p></div></div><div class="check-row"><span class="check-icon">2</span><div><strong>Añade módulos</strong><p>Toca las tarjetas del catálogo. La aplicación busca espacio disponible automáticamente.</p></div></div><div class="check-row"><span class="check-icon">3</span><div><strong>Ajusta y mueve</strong><p>Toca un módulo para seleccionarlo. Arrástralo directamente para moverlo, o usa la rueda de propiedades para cambiar dimensiones.</p></div></div><div class="check-row"><span class="check-icon">4</span><div><strong>Revisa el diseño</strong><p>Cambia entre plano y 3D. En Avanzado puedes introducir coordenadas, elevación y giro exactos. Revisa los avisos antes de exportar.</p></div></div><p style="margin-top:15px">Cocina Studio · 0.6.0 · Los proyectos se almacenan en este dispositivo.</p>`,
+      `<p>Vista bloquea la edición y oculta los controles. Toca la pantalla para recuperarlos y pulsa Editar para volver. La flecha superior pliega los menús mientras editas. Usa el botón − para minimizar una ficha sin perder los cambios pendientes.</p><div class="check-row"><span class="check-icon">1</span><div><strong>Define la estancia</strong><p>Abre Herramientas → Estancia para introducir las medidas de las paredes.</p></div></div><div class="check-row"><span class="check-icon">2</span><div><strong>Añade módulos</strong><p>Toca las tarjetas del catálogo. La aplicación busca espacio disponible automáticamente.</p></div></div><div class="check-row"><span class="check-icon">3</span><div><strong>Ajusta y mueve</strong><p>Toca un módulo para seleccionarlo. Arrástralo directamente para moverlo, o usa la rueda de propiedades para cambiar dimensiones.</p></div></div><div class="check-row"><span class="check-icon">4</span><div><strong>Revisa el diseño</strong><p>Cambia entre plano y 3D. En Avanzado puedes introducir coordenadas, elevación y giro exactos. Revisa los avisos antes de exportar.</p></div></div><p style="margin-top:15px">Cocina Studio · 0.6.1 · Los proyectos se almacenan en este dispositivo.</p>`,
     );
 }
 function qualitySheet() {
