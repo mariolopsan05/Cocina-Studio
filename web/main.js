@@ -172,6 +172,7 @@ const frontTypes = [
   "combo",
   "ovenTall",
   "cooktop",
+  "fridgeColumn",
   "fridgeTop",
 ];
 const frontNames = ["Liso", "Enmarcado", "Alistonado"];
@@ -282,6 +283,7 @@ const swingTypes = [
   "sink",
   "island",
   "upper",
+  "fridgeColumn",
   "fridgeTop",
   "glass",
   "tall",
@@ -427,6 +429,16 @@ const CATALOG = [
     h: 2.2,
     y: 0,
     kind: "tall",
+  },
+  {
+    id: "fridgeColumn",
+    name: "Columna de nevera",
+    cat: "cabinets",
+    w: 0.74,
+    d: 0.7,
+    h: 2.45,
+    y: 0,
+    kind: "fridgeColumn",
   },
   {
     id: "fridgeSide",
@@ -755,13 +767,176 @@ function projectTemplate(
   }
   return p;
 }
-const STORE = "cocina-studio-v1";
+const LOCAL_STORE = "cocina-studio-v1";
+const drive = window.DriveProjects;
+const account = drive?.account() || "";
+const STORE = account ? LOCAL_STORE + "@" + account : LOCAL_STORE;
+let cloudTimer,
+  cloudState = "",
+  connecting = false;
+function statusDrive(msg) {
+  cloudState = msg;
+  if ($("driveStatus")) $("driveStatus").textContent = msg;
+  $("saveStatus").textContent = msg;
+}
+function archive() {
+  return JSON.stringify({
+    format: "CocinaStudioDrive",
+    version: 1,
+    account,
+    projects: db.projects,
+  });
+}
+function sendDrive(connect = false) {
+  clearTimeout(cloudTimer);
+  cloudTimer = null;
+  if (!account || (!connect && !drive.linked())) return;
+  if (
+    db.projects.length > 500 ||
+    db.projects.some((p) => p.items.length > 300)
+  ) {
+    statusDrive(
+      "Solo local · límite de 500 proyectos y 300 módulos por diseño",
+    );
+    return;
+  }
+  connecting = connect;
+  statusDrive("Guardando en Drive…");
+  drive.save(account, archive(), connect);
+}
+function profileSheet() {
+  showSheet(
+    "Cuenta de Google",
+    account
+      ? `<p><strong>${esc(account)}</strong></p><p id="driveStatus"></p>
+    <p>Selecciona Google Drive en el menú lateral de Android y comprueba que usas esta misma cuenta. Se guardarán todos los proyectos de este perfil en un archivo privado de tu unidad si eliges una carpeta sin compartir.</p>
+    <button class="menu-row" id="linkNew"><span>Crear archivo en Drive<small>Activa el guardado automático en el archivo nuevo</small></span></button>
+    <button class="menu-row" id="linkOpen"><span>Abrir de Drive<small>Combina los proyectos y enlaza el archivo elegido</small></span></button>
+    <button class="menu-row" id="syncNow"><span>Guardar ahora en Drive</span></button>
+    <button class="menu-row" id="copyLocal"><span>Copiar diseños del dispositivo<small>Incluye los proyectos del modo sin cuenta</small></span></button>
+    <button class="menu-row" id="logoutGoogle">Cerrar sesión en Cocina Studio</button>`
+      : `<p>Elige tu cuenta de Google en Android para tener un espacio propio. Después crea un archivo en Drive o abre el de otro móvil. Los diseños locales se conservan por separado.</p><button class="primary" id="loginGoogle">Continuar con Google</button>`,
+  );
+  if (!account) {
+    $("loginGoogle").onclick = () => {
+      save();
+      sessionStorage.setItem("openDrive", "1");
+      drive.choose();
+    };
+    return;
+  }
+  $("driveStatus").textContent =
+    cloudState ||
+    (drive.linked()
+      ? "Archivo de Drive vinculado"
+      : "Solo en este dispositivo · Drive sin vincular");
+  $("linkNew").onclick = () => drive.pick(true);
+  $("linkOpen").onclick = () => drive.pick(false);
+  $("syncNow").hidden = !drive.linked();
+  $("syncNow").onclick = () => sendDrive();
+  $("copyLocal").onclick = () => {
+    try {
+      const data = JSON.parse(localStorage.getItem(LOCAL_STORE));
+      if (!data?.projects?.length)
+        return toast("No hay proyectos locales para copiar");
+      const added = mergeProjects(data.projects);
+      save();
+      projectsSheet();
+      toast(added + " proyectos copiados");
+    } catch {
+      toast("No se pudieron copiar los proyectos");
+    }
+  };
+  $("logoutGoogle").onclick = () => {
+    if (connecting || cloudState === "Guardando en Drive…")
+      return toast("Espera a que termine el guardado");
+    if (cloudTimer) {
+      sendDrive();
+      return toast("Guardando cambios. Vuelve a pulsar al terminar.");
+    }
+    save(false);
+    drive.logout();
+  };
+}
+function mergeProjects(list) {
+  if (!Array.isArray(list) || list.length > 500) throw Error();
+  const incoming = list.map((p) => {
+    const clean = decodeProject({
+      format: "CocinaStudio",
+      version: 1,
+      project: p,
+    });
+    if (typeof p.id !== "string" || !/^[a-zA-Z0-9_-]{1,100}$/.test(p.id))
+      throw Error();
+    clean.id = p.id;
+    clean.updated = Number.isFinite(p.updated) ? p.updated : Date.now();
+    return clean;
+  });
+  const result = [...db.projects];
+  let added = 0;
+  for (const p of incoming) {
+    const same = result.find((o) => o.id === p.id);
+    if (same) {
+      if (same.updated === p.updated) continue;
+      if (
+        result.some(
+          (o) => o.id.startsWith(p.id + "-") && o.updated === p.updated,
+        )
+      )
+        continue;
+      p.id = p.id + "-" + uid();
+      p.name = (p.name + " (copia)").slice(0, 70);
+    }
+    result.push(p);
+    added++;
+  }
+  const next = { ...db, projects: result };
+  if (
+    result.length > 500 ||
+    new TextEncoder().encode(JSON.stringify(next)).length > 3900000
+  )
+    throw Error();
+  localStorage.setItem(STORE, JSON.stringify(next));
+  db.projects = result;
+  return added;
+}
+window.driveEvent = (event, value) => {
+  if (event === "error") {
+    connecting = false;
+    statusDrive("Copia local · Drive pendiente");
+    toast(value);
+    return;
+  }
+  if (event === "saved") {
+    connecting = false;
+    statusDrive("Guardado en Drive");
+    if ($("syncNow")) $("syncNow").hidden = false;
+    return;
+  }
+  if (event === "opened") {
+    try {
+      const data = JSON.parse(value);
+      if (data.format !== "CocinaStudioDrive" || data.version !== 1)
+        throw Error();
+      if (data.account !== account)
+        return toast("Ese archivo pertenece a otra cuenta de Google");
+      const n = mergeProjects(data.projects);
+      lastProjects = JSON.stringify(db.projects);
+      projectsSheet();
+      toast(n + " proyectos recuperados");
+    } catch {
+      return toast("No se pudo combinar la biblioteca de Drive");
+    }
+  }
+  if (event === "opened" || event === "created") sendDrive(true);
+};
+
 let db;
 try {
   db = JSON.parse(localStorage.getItem(STORE));
 } catch (e) {}
 if (!db || !db.projects?.length) {
-  let p = projectTemplate();
+  let p = account ? projectTemplate("Mi cocina", "empty") : projectTemplate();
   db = { projects: [p], active: p.id, mode: "basic", quality: "high" };
 }
 let current = db.projects.find((p) => p.id === db.active) || db.projects[0],
@@ -774,14 +949,24 @@ let selected = null,
   redoStack = [],
   saveTimer = 0,
   toastTimer = 0;
-function save() {
+let lastProjects = JSON.stringify(db.projects);
+let lastActive = JSON.stringify(current);
+function save(sync = true) {
   try {
-    current.updated = Date.now();
+    const edited = JSON.stringify(db.projects) !== lastProjects;
+    if (edited && JSON.stringify(current) !== lastActive)
+      current.updated = Date.now();
+    lastActive = JSON.stringify(current);
     db.active = current.id;
     db.mode = mode;
     db.quality = quality;
     localStorage.setItem(STORE, JSON.stringify(db));
-    $("saveStatus").textContent = "Guardado localmente";
+    lastProjects = JSON.stringify(db.projects);
+    if (sync && edited && account && (drive.linked() || connecting)) {
+      clearTimeout(cloudTimer);
+      statusDrive("Guardado localmente · Drive pendiente");
+      cloudTimer = setTimeout(() => sendDrive(), 1600);
+    } else $("saveStatus").textContent = cloudState || "Guardado localmente";
   } catch (e) {
     $("saveStatus").textContent = "No se pudo guardar";
     toast("No queda espacio de almacenamiento");
@@ -1488,6 +1673,14 @@ const models = {
     ["Barra alta", 2000, 700, 1050, 4],
     ["Familiar", 2400, 1050, 900, 5],
   ],
+  fridgeColumn: [
+    ["Compacta", 640, 620, 2100],
+    ["Estándar", 640, 650, 2300],
+    ["Alta", 640, 650, 2450],
+    ["Ancha", 740, 700, 2450],
+    ["XL", 840, 720, 2450],
+    ["Doble puerta", 960, 740, 2450],
+  ],
   ovenTall: [
     ["Baja", 600, 580, 1500, 1],
     ["Media", 600, 600, 1800, 1],
@@ -1526,6 +1719,9 @@ function preset(type, i) {
   if (!v) return {};
   let [label, w, d, h] = v;
   return {
+    ...(type === "fridgeColumn"
+      ? { openingH: Math.min(2070, h - 260) / 1000 }
+      : {}),
     variant: i,
     w: w / 1000,
     d: d / 1000,
@@ -1538,7 +1734,7 @@ function preset(type, i) {
 }
 function nameOf(o) {
   return (
-    defs[o.type].name +
+    (o.type === "cooktop" && o.noHob ? "Módulo horno" : defs[o.type].name) +
     (o.ovenDrawer ? " · con cajón" : "") +
     (models[o.type]?.[o.variant] ? " · " + models[o.type][o.variant][0] : "")
   );
@@ -1570,7 +1766,7 @@ function choose(type, editing = false) {
       " × " +
       h +
       " mm</small>";
-    if (["chair", "stool", "table"].includes(type)) {
+    if (["chair", "stool", "table", "fridgeColumn"].includes(type)) {
       let canvas = document.createElement("canvas");
       canvas.style.width = "100%";
       canvas.style.height = "90px";
@@ -1580,6 +1776,11 @@ function choose(type, editing = false) {
     b.onclick = () => {
       closeSheet();
       let data = preset(type, i);
+      if (editing && type === "ovenTall") {
+        const existing = current.items.find((o) => o.id === selected);
+        if (existing)
+          Object.assign(data, applianceSizes({ ...existing, ...data }));
+      }
       if (editing)
         editSelected((o) => Object.assign(o, data), "Modelo actualizado");
       else addModule(type, data);
@@ -1635,6 +1836,7 @@ function place(type, base = null) {
     );
     if (base)
       Object.assign(o, {
+        leafDepth: base.leafDepth,
         style: base.style,
         trim: base.trim,
         right: base.right,
@@ -1696,6 +1898,7 @@ function place(type, base = null) {
     0,
     base
       ? {
+          ...moduleOptions(base),
           variant: base.variant,
           ovenDrawer: !!base.ovenDrawer,
           worktopIncluded: base.worktopIncluded,
@@ -1939,6 +2142,37 @@ function torus(group, r, t, x, y, z, mat, arc = 2 * Math.PI) {
   group.add(m);
   return m;
 }
+const extraSizes = [
+  "openingH",
+  "leafDepth",
+  "ovenW",
+  "ovenH",
+  "ovenD",
+  "hobW",
+  "hobD",
+  "hobH",
+];
+function moduleOptions(o) {
+  const result = { emptyColumn: !!o.emptyColumn, noHob: !!o.noHob };
+  for (const key of extraSizes)
+    if (Number.isFinite(o[key]) && o[key] > 0 && o[key] <= 5)
+      result[key] = o[key];
+  return result;
+}
+function applianceSizes(o) {
+  const base = o.type === "cooktop";
+  const maxH = base
+    ? o.h - 0.12 - (o.ovenDrawer ? 0.09 : 0)
+    : o.h * (o.type === "combo" ? 0.39 : 0.49);
+  return {
+    ovenW: Math.min(o.w, o.ovenW ?? 0.595),
+    ovenH: Math.min(maxH, o.ovenH ?? 0.595),
+    ovenD: Math.min(o.d, o.ovenD ?? 0.55),
+    hobW: Math.min(o.w, o.hobW ?? 0.59),
+    hobD: Math.min(o.d, o.hobD ?? 0.52),
+    hobH: o.hobH ?? 0.012,
+  };
+}
 function buildModel(o) {
   const spec = models[o.type]?.[o.variant]?.[4];
   let g = new THREE.Group(),
@@ -2053,6 +2287,7 @@ function buildModel(o) {
   }
   function drawer(x, y, width, height) {
     const face = new THREE.Group();
+    face.name = "drawerFront";
     g.add(face);
     face.position.set(x, y, front);
     framed(
@@ -2155,7 +2390,144 @@ function buildModel(o) {
         inside,
       );
   }
-  if (k === "fridgeSide") {
+  const appliance = applianceSizes(o);
+  function oven(y) {
+    const { ovenW: width, ovenH: height, ovenD: depth } = appliance;
+    const body = box(
+      g,
+      width - 0.004,
+      height - 0.004,
+      depth,
+      0,
+      y,
+      front - depth / 2,
+      steel,
+    );
+    body.name = "ovenBody";
+    relief(
+      g,
+      width - 0.004,
+      height - 0.006,
+      0.03,
+      0,
+      y,
+      front + 0.008,
+      o.color ? shell : black,
+    );
+    relief(
+      g,
+      width * 0.88,
+      height * 0.58,
+      0.011,
+      0,
+      y - height * 0.075,
+      front + 0.027,
+      glass,
+    );
+    for (const i of [-1, 0, 1])
+      box(
+        g,
+        width * 0.72,
+        0.004,
+        0.004,
+        0,
+        y - height * 0.075 + i * height * 0.14,
+        front + 0.034,
+        dark,
+      );
+    relief(
+      g,
+      width * 0.76,
+      0.024,
+      0.035,
+      0,
+      y + height * 0.265,
+      front + 0.047,
+      steel,
+    );
+    box(
+      g,
+      width * 0.25,
+      0.042,
+      0.01,
+      0,
+      y + height * 0.39,
+      front + 0.031,
+      black,
+    );
+    for (let i = -2; i <= 2; i++)
+      box(
+        g,
+        0.009,
+        0.012,
+        0.003,
+        i * 0.014,
+        y + height * 0.39,
+        front + 0.038,
+        material("#9cdce1"),
+      );
+    for (const i of [-1, 1])
+      cyl(
+        g,
+        0.021,
+        0.021,
+        0.029,
+        i * width * 0.34,
+        y + height * 0.39,
+        front + 0.037,
+        steel,
+      ).rotation.x = Math.PI / 2;
+    if (w - width > 0.003)
+      for (const i of [-1, 1])
+        box(
+          g,
+          (w - width) / 2,
+          height,
+          0.02,
+          (i * (w + width)) / 4,
+          y,
+          front,
+          cab,
+        );
+  }
+  if (k === "fridgeColumn") {
+    const opening = Math.min(o.openingH ?? 2.07, h - 0.12),
+      inner = w - 0.036;
+    for (const side of [-1, 1])
+      box(g, 0.018, h, d, (side * (w - 0.018)) / 2, h / 2, 0, cab);
+    for (const y of [opening + 0.009, h - 0.009])
+      box(g, inner, 0.018, d, 0, y, 0, cab);
+    box(
+      g,
+      inner,
+      h - opening,
+      0.014,
+      0,
+      (opening + h) / 2,
+      -d / 2 + 0.007,
+      cab,
+    );
+    for (const i of [-1, 1])
+      doorPanel((i * inner) / 4, (opening + h) / 2, inner / 2, h - opening);
+    if (!o.emptyColumn) {
+      const fridge = buildModel({
+        ...o,
+        type: "fridge",
+        rot: 0,
+        x: 0,
+        y: 0,
+        z: 0,
+        w: inner - 0.012,
+        h: opening - 0.02,
+        d: d - 0.02,
+        color: null,
+        finish: null,
+        style: 0,
+      });
+      fridge.name = "fridgeInsert";
+      g.add(fridge);
+    }
+  } else if (k === "fridgeSide") {
     relief(g, w, h, d, 0, h / 2, 0, cab, 0.0015);
   } else if (k === "washer") {
     box(g, w + 0.012, 0.035, d + 0.028, 0, h - 0.0175, 0.009, counter);
@@ -2208,73 +2580,69 @@ function buildModel(o) {
     box(g, w * 0.93, 0.04, 0.019, 0, 0.026, front, dark);
   } else if (k === "combo") {
     carcass(0, h);
-    let oh = Math.min(0.6, h * 0.28),
+    let oh = appliance.ovenH,
       mh = Math.min(0.39, h * 0.18),
       bottom = h * 0.34,
       upper = bottom + oh + mh;
     belowOven(bottom);
     doorPanel(0, (h + upper) / 2, w, h - upper);
-    for (let micro of [false, true]) {
-      let hh = micro ? mh : oh,
-        y = micro ? bottom + oh + mh / 2 : bottom + oh / 2;
-      relief(
+    oven(bottom + oh / 2);
+    const hh = mh,
+      y = bottom + oh + mh / 2;
+    relief(
+      g,
+      w - 0.01,
+      hh - 0.006,
+      0.036,
+      0,
+      y,
+      front,
+      o.color ? shell : black,
+    );
+    relief(
+      g,
+      w * 0.69,
+      hh * 0.66,
+      0.011,
+      -w * 0.09,
+      y - hh * 0.055,
+      front + 0.022,
+      glass,
+    );
+    relief(
+      g,
+      w * 0.56,
+      0.022,
+      0.035,
+      -w * 0.09,
+      y + hh * 0.29,
+      front + 0.043,
+      steel,
+    );
+    const x = w * 0.35,
+      yy = y + hh * 0.14;
+    box(g, w * 0.18, 0.048, 0.009, x, yy, front + 0.023, black);
+    for (let i = -1; i <= 1; i++)
+      box(
         g,
-        w - 0.01,
-        hh - 0.006,
-        0.036,
-        0,
-        y,
-        front,
-        o.color ? shell : black,
+        0.01,
+        0.015,
+        0.006,
+        x + i * 0.021,
+        yy,
+        front + 0.03,
+        material("#98e8ea"),
       );
-      relief(
-        g,
-        w * (micro ? 0.69 : 0.85),
-        hh * 0.66,
-        0.011,
-        micro ? -w * 0.09 : 0,
-        y - hh * 0.055,
-        front + 0.022,
-        glass,
-      );
-      relief(
-        g,
-        w * (micro ? 0.56 : 0.78),
-        0.022,
-        0.035,
-        micro ? -w * 0.09 : 0,
-        y + hh * 0.29,
-        front + 0.043,
-        steel,
-      );
-      let x = micro ? w * 0.35 : 0,
-        yy = y + hh * (micro ? 0.14 : 0.41);
-      box(g, w * 0.18, 0.048, 0.009, x, yy, front + 0.023, black);
-      for (let i = -1; i <= 1; i++)
-        box(
-          g,
-          0.01,
-          0.015,
-          0.006,
-          x + i * 0.021,
-          yy,
-          front + 0.03,
-          material("#98e8ea"),
-        );
-      for (let i of micro ? [0] : [-1, 1]) {
-        let dial = cyl(
-          g,
-          0.022,
-          0.022,
-          0.028,
-          x + i * w * 0.33,
-          micro ? y - hh * 0.17 : yy,
-          front + 0.033,
-          steel,
-        );
-        dial.rotation.x = Math.PI / 2;
-      }
-    }
+    cyl(
+      g,
+      0.022,
+      0.022,
+      0.028,
+      x,
+      y - hh * 0.17,
+      front + 0.033,
+      steel,
+    ).rotation.x = Math.PI / 2;
   } else if (k === "door" || k === "window") {
     let win = k === "window",
       style = o.style ?? (win ? 1 : 0),
@@ -2335,7 +2703,7 @@ function buildModel(o) {
           win ? h / 2 : fh / 2,
           fw,
           fh,
-          Math.max(0, d / 2 - 0.03),
+          0,
           right,
         );
       framed(
@@ -2361,9 +2729,24 @@ function buildModel(o) {
             frame,
           );
       }
+      const thickness = clamp(o.leafDepth ?? 0.03, 0.01, 0.2);
+      const bounds = new THREE.Box3();
+      for (const child of f.children) {
+        child.geometry.computeBoundingBox();
+        bounds.union(
+          child.geometry.boundingBox.clone().translate(child.position),
+        );
+      }
+      const ratio = thickness / (bounds.max.z - bounds.min.z);
+      for (const child of f.children) {
+        child.scale.z *= ratio;
+        child.position.z =
+          (child.position.z - (bounds.max.z + bounds.min.z) / 2) * ratio;
+      }
+      f.name = "openingLeaf";
       if (!(win && style === 3)) {
         let xx = sg * (fw / 2 - 0.041);
-        box(f, 0.033, 0.11, 0.029, xx, 0, 0.035, steel);
+        box(f, 0.033, 0.11, 0.029, xx, 0, thickness / 2 + 0.014, steel);
         relief(
           f,
           win ? 0.018 : 0.126,
@@ -2371,7 +2754,7 @@ function buildModel(o) {
           0.022,
           xx - (win ? 0 : sg * 0.049),
           win ? -0.045 : 0,
-          0.063,
+          thickness / 2 + 0.038,
           handle,
         );
       }
@@ -2441,69 +2824,37 @@ function buildModel(o) {
       });
     } else if (k === "cooktop" || k === "dishwasher") {
       if (k === "cooktop") {
-        if (o.ovenDrawer) {
-          const size = Math.min(0.18, bh * 0.24);
-          drawer(0, 0.085 + size / 2, w, size);
-          bh -= size;
-          cy += size / 2;
-        }
-        box(
-          g,
-          w - 0.055,
-          bh - 0.06,
-          0.032,
-          0,
-          cy,
-          front,
-          o.color ? shell : black,
-        );
-        relief(
-          g,
-          w - 0.09,
-          bh * 0.57,
-          0.013,
-          0,
-          cy - 0.025,
-          front + 0.022,
-          material("#162021", 0.17, 0.44),
-        );
-        for (let j of [-1, 0, 1])
+        const { ovenH, hobH, hobW, hobD } = appliance;
+        const space = bh - ovenH;
+        oven(h - 0.035 - ovenH / 2);
+        if (o.ovenDrawer) drawer(0, 0.085 + space / 2, w, space);
+        else if (space > 0.003)
           box(
             g,
-            w - 0.145,
-            0.005,
-            0.004,
+            w - 0.006,
+            space - 0.002,
+            0.022,
             0,
-            cy - 0.032 + j * 0.093,
-            front + 0.03,
-            material("#414943", 0.28, 0.6),
+            0.085 + space / 2,
+            front,
+            cab,
           );
-        box(g, w - 0.11, 0.023, 0.032, 0, cy + bh * 0.31, front + 0.04, steel);
-        for (let i = 0; i < 4; i++)
-          sphere(
-            g,
-            0.009,
-            0.009,
-            0.007,
-            -0.15 + i * 0.1,
-            cy + bh * 0.42,
-            front + 0.027,
-            steel,
-          );
-        box(g, w - 0.055, 0.012, d - 0.085, 0, h + 0.004, 0, black);
-        for (let x of [-w * 0.23, w * 0.23])
-          for (let z of [-d * 0.22, d * 0.22]) {
-            let b = torus(
-              g,
-              Math.min(w, d) * 0.132,
-              0.004,
-              x,
-              h + 0.013,
-              z,
-              steel,
-            );
-            b.rotation.x = -Math.PI / 2;
-          }
+        if (!o.noHob) {
+          const hob = relief(g, hobW, hobH, hobD, 0, h + hobH / 2, 0, black);
+          hob.name = "hob";
+          for (let x of [-hobW * 0.24, hobW * 0.24])
+            for (let z of [-hobD * 0.23, hobD * 0.23]) {
+              torus(
+                g,
+                Math.min(hobW, hobD) * 0.16,
+                0.003,
+                x,
+                h + hobH + 0.001,
+                z,
+                steel,
+              ).rotation.x = -Math.PI / 2;
+            }
+        }
       } else {
         box(g, w - 0.023, bh - 0.01, 0.024, 0, cy, front, shell);
         box(
@@ -2596,25 +2947,24 @@ function buildModel(o) {
     }
   } else if (["upper", "glass", "tall", "ovenTall"].includes(k)) {
     carcass(0, h);
-    let n = spec || (w > 0.72 ? 2 : 1);
-    for (let i = 0; i < n; i++) {
-      let xx = -w / 2 + (w / n) * (i + 0.5);
-      if (k === "ovenTall") {
-        belowOven(h * 0.42);
-        doorPanel(xx, h * 0.82, w / n, h * 0.36, front, cab, true);
-        box(
-          g,
-          w - 0.055,
-          h * 0.21,
-          0.035,
-          0,
-          h * 0.53,
+    if (k === "ovenTall") {
+      const bottom = h * 0.39,
+        top = bottom + appliance.ovenH;
+      belowOven(bottom);
+      oven(bottom + appliance.ovenH / 2);
+      doorPanel(0, (h + top) / 2, w, h - top);
+    } else {
+      const n = spec || (w > 0.72 ? 2 : 1);
+      for (let i = 0; i < n; i++)
+        doorPanel(
+          -w / 2 + (w / n) * (i + 0.5),
+          h / 2,
+          w / n,
+          h,
           front,
-          o.color ? shell : black,
+          cab,
+          k === "tall",
         );
-        box(g, w - 0.1, h * 0.145, 0.01, 0, h * 0.53, front + 0.025, glass);
-        bar(0, h * 0.6, front + 0.03, 0.23);
-      } else doorPanel(xx, h / 2, w / n, h, front, cab, k === "tall");
     }
   } else if (k === "shelf") {
     if (spec > 1) {
@@ -2721,15 +3071,8 @@ function buildModel(o) {
     );
     cyl(g, w * 0.28, w * 0.36, 0.02, 0, h * 0.15, 0, material("#fcf5dd", 0.35));
   }
-  if (["cooktop", "ovenTall", "dishwasher", "microwave"].includes(k)) {
-    let y =
-      k === "cooktop"
-        ? h * 0.9
-        : k === "ovenTall"
-          ? h * 0.62
-          : k === "microwave"
-            ? h * 0.78
-            : h * 0.92;
+  if (["dishwasher", "microwave"].includes(k)) {
+    let y = k === "microwave" ? h * 0.78 : h * 0.92;
     let z = front + 0.05;
     relief(g, w * 0.29, 0.051, 0.011, 0, y, z, black);
     for (let j = -2; j <= 2; j++)
@@ -2739,9 +3082,6 @@ function buildModel(o) {
       a.rotation.x = Math.PI / 2;
       box(g, 0.003, 0.014, 0.004, j * w * 0.31, y + 0.008, z + 0.016, dark);
     }
-    if (k === "cooktop" || k === "ovenTall")
-      for (let j = -5; j <= 5; j++)
-        box(g, 0.018, 0.005, 0.009, j * 0.036, y - 0.043, z, steel);
   }
   if (k === "sink") {
     cyl(g, 0.032, 0.032, 0.006, 0, h + 0.019, 0, steel);
@@ -3654,7 +3994,11 @@ function checks() {
       : "No se han detectado solapes físicos.",
   });
   let [sink, cook, fridge] = ["sink", "cooktop", "fridge"].map((type) =>
-    current.items.find((o) => o.type === type),
+    current.items.find(
+      (o) =>
+        (o.type === type && !(type === "cooktop" && o.noHob)) ||
+        (type === "fridge" && o.type === "fridgeColumn" && !o.emptyColumn),
+    ),
   );
   if (sink && cook && fridge) {
     let dist = (a, b) => Math.hypot(a.x - b.x, a.z - b.z);
@@ -3941,6 +4285,11 @@ function thumbnail(canvas, d) {
     ctx.lineWidth = 3;
     ctx.stroke();
     faceRect(0.1 * w, 0.39 * w, 0.8 * h, 0.9 * h, "#364345");
+  } else if (k === "fridgeColumn") {
+    faceRect(-w * 0.46, w * 0.46, 0.01, h * 0.84, "#93a3a6");
+    faceRect(-w * 0.46, w * 0.46, h * 0.28, h * 0.29, "#384748");
+    faceRect(w * 0.32, w * 0.36, h * 0.43, h * 0.71, "#384748");
+    faceRect(-0.005, 0.005, h * 0.84, h, "#384748");
   } else if (k === "combo") {
     for (let [a, b] of [
       [0.34, 0.6],
@@ -3986,6 +4335,10 @@ function thumbnail(canvas, d) {
           main,
         );
       faceRect(-w * 0.02, w * 0.02, h * 0.08, h * 0.92, main);
+    }
+    if (d.ovenDrawer) {
+      faceRect(-w * 0.47, w * 0.47, h * 0.06, h * 0.25, main);
+      faceRect(-w * 0.22, w * 0.22, h * 0.18, h * 0.21, "#283e37");
     }
     if (k === "cooktop")
       poly(
@@ -4047,6 +4400,15 @@ function renderCatalog() {
       card.onclick = () => choose(d.id);
     } else card.onclick = () => addModule(d.id);
     c.append(card);
+    if (d.id === "cooktop") {
+      const withDrawer = card.cloneNode(true);
+      withDrawer.querySelector("strong").textContent = "Horno con cajón";
+      withDrawer.querySelector("small").textContent = "Vitro opcional";
+      thumbnail(withDrawer.querySelector("canvas"), { ...d, ovenDrawer: true });
+      withDrawer.onclick = () =>
+        addModule("cooktop", { ...d, ovenDrawer: true });
+      c.append(withDrawer);
+    }
   }
 }
 function swatches(key, selectedColor, callback) {
@@ -4272,8 +4634,11 @@ function objectSheet() {
   );
   settings(o);
   if (wall) {
-    $("od").disabled = true;
-    document.querySelector('label[for="od"]').textContent = "Muro · mm";
+    $("od").value = mm(o.leafDepth ?? 0.03);
+    $("od").min = 10;
+    $("od").max = 200;
+    $("od").step = 1;
+    document.querySelector('label[for="od"]').textContent = "Grosor hoja · mm";
   }
   if (o.type === "fridgeSide") {
     $("ow").min = 10;
@@ -4298,6 +4663,61 @@ function objectSheet() {
       '<input id="ovenDrawer" type="checkbox"> Cajón debajo del horno';
     $("sheetBody").prepend(row);
     $("ovenDrawer").checked = !!o.ovenDrawer;
+  }
+  if (o.type === "fridgeColumn") {
+    $("sheetBody").insertAdjacentHTML(
+      "afterbegin",
+      field(
+        "Altura del hueco · mm",
+        "openingH",
+        mm(o.openingH ?? Math.min(2.07, o.h - 0.26)),
+        "number",
+        500,
+        3900,
+        1,
+      ) +
+        '<label class="oven-option"><input id="emptyColumn" type="checkbox"> Solo columna, sin frigorífico</label>',
+    );
+    $("emptyColumn").checked = !!o.emptyColumn;
+  }
+  if ($("ovenDrawer")) {
+    const a = applianceSizes(o);
+    $("sheetBody").querySelector("p").textContent =
+      "Medidas exteriores del mueble · mm";
+    const sizes = (prefix, title) =>
+      '<div class="section-label">' +
+      title +
+      ' · mm</div><div class="fields three">' +
+      ["W", "D", "H"]
+        .map((key, i) =>
+          field(
+            ["Ancho", "Fondo", "Alto"][i],
+            prefix + key,
+            mm(a[prefix + key]),
+            "number",
+            1,
+            5000,
+            1,
+          ),
+        )
+        .join("") +
+      "</div>";
+    $("ovenDrawer").parentElement.insertAdjacentHTML(
+      "afterend",
+      sizes("oven", "Horno") +
+        (o.type === "cooktop"
+          ? '<label class="oven-option"><input id="useHob" type="checkbox"> Incluir vitrocerámica</label><div id="hobOptions">' +
+            sizes("hob", "Vitrocerámica") +
+            "</div>"
+          : ""),
+    );
+    if ($("useHob")) {
+      $("useHob").checked = !o.noHob;
+      $("useHob").onchange = () => {
+        $("hobOptions").hidden = !$("useHob").checked;
+      };
+      $("useHob").onchange();
+    }
   }
   if (o.type === "fridge") fridgeControls(o);
   if (models[o.type]) {
@@ -4365,7 +4785,7 @@ function objectSheet() {
   $("cancelObj").onclick = closeSheet;
   formAction("applyObj", () => {
     let w = number("ow", o.type === "fridgeSide" ? 10 : 80, 5000) / 1000,
-      d = number("od", 20, 3000) / 1000,
+      d = wall ? o.d : number("od", 20, 3000) / 1000,
       h = number("oh", 20, 4000) / 1000,
       vals = {
         ...readSettings(o),
@@ -4377,10 +4797,34 @@ function objectSheet() {
         h,
         color: $("objectFinish").value || null,
       };
-    if ($("ovenDrawer")) vals.ovenDrawer = $("ovenDrawer").checked;
+    if ($("openingH")) {
+      if (w < 0.3 || h < 0.62 || d < 0.2)
+        return toast("La columna necesita al menos 300 × 200 × 620 mm");
+      vals.openingH = number("openingH", 500, mm(h) - 120) / 1000;
+      vals.emptyColumn = $("emptyColumn").checked;
+    }
+    if ($("ovenDrawer")) {
+      vals.ovenDrawer = $("ovenDrawer").checked;
+      const limit = applianceSizes({ ...o, ...vals, ovenH: 5 }).ovenH;
+      if (limit < 0.2 || w < 0.2 || d < 0.1)
+        return toast("El módulo es demasiado pequeño para el horno");
+      vals.ovenW = number("ovenW", 200, mm(w)) / 1000;
+      vals.ovenD = number("ovenD", 100, mm(d)) / 1000;
+      vals.ovenH =
+        number("ovenH", 200, Math.floor(limit * 1000 + 0.0001)) / 1000;
+      if ($("useHob")) {
+        vals.noHob = !$("useHob").checked;
+        if (!vals.noHob) {
+          vals.hobW = number("hobW", 100, mm(w)) / 1000;
+          vals.hobD = number("hobD", 100, mm(d)) / 1000;
+          vals.hobH = number("hobH", 1, 100) / 1000;
+        }
+      }
+    }
     if ($("drawerDesign")) vals.style = Number($("drawerDesign").value);
     if (o.type === "washer") vals.worktopIncluded = true;
     if (wall) {
+      vals.leafDepth = number("od", 10, 200) / 1000;
       vals.wall = $("wallSide").value;
       let n = number("wallPos", -6000, 6000) / 1000;
       vals.y = number("oy", 0, 5000) / 1000;
@@ -4429,6 +4873,9 @@ function grouped() {
     let k = [
       o.type,
       o.variant,
+      ...extraSizes.map((key) => o[key]),
+      o.emptyColumn,
+      o.noHob,
       o.ovenDrawer,
       frontStyle(o),
       mm(o.w),
@@ -4530,7 +4977,7 @@ function exportCsv() {
       nameOf(o),
       qty,
       mm(o.w),
-      mm(o.d),
+      mm(defs[o.type].wall ? (o.leafDepth ?? 0.03) : o.d),
       mm(o.h),
       mm(o.y),
       o.color || current.room.cabinet,
@@ -4581,6 +5028,16 @@ function projectsSheet() {
     "Mis proyectos",
     `<div class="form-actions" style="margin:0 0 15px"><button class="primary" id="newProject">＋ Nuevo proyecto</button><button class="outline" id="importProject">Importar JSON</button></div><div class="project-list">${db.projects.map((p) => `<div class="project-item ${p.id === current.id ? "current" : ""}"><button data-open="${esc(p.id)}"><strong>${esc(p.name)}</strong><small>${fmt(area(p.room))} m² · ${p.items.length} elementos</small></button>${db.projects.length > 1 ? `<button class="trash" aria-label="Eliminar proyecto" data-remove="${esc(p.id)}">×</button>` : ""}</div>`).join("")}</div>`,
   );
+  if (drive) {
+    const login = document.createElement("button");
+    login.className = "menu-row";
+    login.id = "googleProfile";
+    login.innerHTML = account
+      ? `<span>${esc(account)}<small>${esc(cloudState || (drive.linked() ? "Google Drive · Vinculado" : "Configurar Google Drive"))}</small></span><span>›</span>`
+      : "<span>Continuar con Google<small>Cuenta y proyectos en Drive</small></span><span>›</span>";
+    login.onclick = profileSheet;
+    $("sheetBody").prepend(login);
+  }
   $("newProject").onclick = newProjectSheet;
   $("importProject").onclick = importFile;
   $("sheetBody")
@@ -4673,97 +5130,100 @@ function importFile() {
   };
   inp.click();
 }
+function decodeProject(data) {
+  let p = data.project;
+  if (
+    data.format !== "CocinaStudio" ||
+    data.version !== 1 ||
+    !p ||
+    !p.room ||
+    !Array.isArray(p.items) ||
+    p.items.length > 300
+  )
+    throw new Error("invalid");
+  let r = { ...defaultRoom(), ...p.room };
+  if (![0, 1, 2].includes(r.frontStyle)) delete r.frontStyle;
+  if (
+    ![r.w, r.d, r.h].every(Number.isFinite) ||
+    r.w < 1.5 ||
+    r.w > 12 ||
+    r.d < 1.5 ||
+    r.d > 12 ||
+    r.h < 1.8 ||
+    r.h > 5
+  )
+    throw new Error("invalid");
+  for (let key of ["cabinet", "counter", "floor", "wall"])
+    if (!/^#[\da-f]{6}$/i.test(r[key])) r[key] = defaultRoom()[key];
+  if (!validShape(r)) throw Error("invalid");
+  let newItems = p.items.map((o) => {
+    if (
+      !Object.prototype.hasOwnProperty.call(defs, o.type) ||
+      ![o.x, o.z, o.w, o.d, o.h, o.y, o.rot].every(Number.isFinite) ||
+      o.w < (o.type === "fridgeSide" ? 0.01 : 0.04) ||
+      o.w > 5 ||
+      o.d < 0.015 ||
+      o.d > 3 ||
+      o.h < 0.015 ||
+      o.h > 4 ||
+      Math.abs(o.x) > 15 ||
+      Math.abs(o.z) > 15 ||
+      o.y < 0 ||
+      o.y > 5
+    )
+      throw new Error("invalid");
+    return {
+      id: uid(),
+      type: o.type,
+      x: o.x,
+      z: o.z,
+      rot: Math.round(o.rot / 90) * 90,
+      w: o.w,
+      d: o.d,
+      h: o.h,
+      y: o.y,
+      color: /^#[\da-f]{6}$/i.test(o.color || "") ? o.color : null,
+      style:
+        [0, 1, 2, 3].includes(o.style) || (o.type === "glass" && o.style === 4)
+          ? o.style
+          : undefined,
+      ...moduleOptions(o),
+      ovenDrawer: !!o.ovenDrawer,
+      worktopIncluded: !!o.worktopIncluded,
+      angle: clamp(Number(o.angle) || 0, 0, 105),
+      right: !!o.right,
+      out: !!o.out,
+      trim: o.trim !== false,
+      finish: Object.prototype.hasOwnProperty.call(textures, o.finish)
+        ? o.finish
+        : null,
+      variant:
+        Number.isInteger(o.variant) && models[o.type]?.[o.variant]
+          ? o.variant
+          : undefined,
+      offset: Number.isFinite(o.offset) ? o.offset : 0,
+      wall:
+        r.poly && segments(r).some((e) => e.id === o.wall)
+          ? o.wall
+          : ["left", "right", "back", "front"].includes(o.wall)
+            ? o.wall
+            : "back",
+    };
+  });
+  return {
+    id: uid(),
+    name: String(p.name || "Proyecto importado").slice(0, 70),
+    room: r,
+    items: newItems,
+    updated: Date.now(),
+  };
+}
 function importData(raw) {
   try {
-    let data = JSON.parse(raw),
-      p = data.project;
-    if (
-      data.format !== "CocinaStudio" ||
-      data.version !== 1 ||
-      !p ||
-      !p.room ||
-      !Array.isArray(p.items) ||
-      p.items.length > 300
-    )
-      throw new Error("invalid");
-    let r = { ...defaultRoom(), ...p.room };
-    if (![0, 1, 2].includes(r.frontStyle)) delete r.frontStyle;
-    if (
-      ![r.w, r.d, r.h].every(Number.isFinite) ||
-      r.w < 1.5 ||
-      r.w > 12 ||
-      r.d < 1.5 ||
-      r.d > 12 ||
-      r.h < 1.8 ||
-      r.h > 5
-    )
-      throw new Error("invalid");
-    for (let key of ["cabinet", "counter", "floor", "wall"])
-      if (!/^#[\da-f]{6}$/i.test(r[key])) r[key] = defaultRoom()[key];
-    if (!validShape(r)) throw Error("invalid");
-    let newItems = p.items.map((o) => {
-      if (
-        !defs[o.type] ||
-        ![o.x, o.z, o.w, o.d, o.h, o.y, o.rot].every(Number.isFinite) ||
-        o.w < (o.type === "fridgeSide" ? 0.01 : 0.04) ||
-        o.w > 5 ||
-        o.d < 0.015 ||
-        o.d > 3 ||
-        o.h < 0.015 ||
-        o.h > 4 ||
-        Math.abs(o.x) > 15 ||
-        Math.abs(o.z) > 15 ||
-        o.y < 0 ||
-        o.y > 5
-      )
-        throw new Error("invalid");
-      return {
-        id: uid(),
-        type: o.type,
-        x: o.x,
-        z: o.z,
-        rot: Math.round(o.rot / 90) * 90,
-        w: o.w,
-        d: o.d,
-        h: o.h,
-        y: o.y,
-        color: /^#[\da-f]{6}$/i.test(o.color || "") ? o.color : null,
-        style:
-          [0, 1, 2, 3].includes(o.style) ||
-          (o.type === "glass" && o.style === 4)
-            ? o.style
-            : undefined,
-        ovenDrawer: !!o.ovenDrawer,
-        worktopIncluded: !!o.worktopIncluded,
-        angle: clamp(Number(o.angle) || 0, 0, 105),
-        right: !!o.right,
-        out: !!o.out,
-        trim: o.trim !== false,
-        finish: Object.prototype.hasOwnProperty.call(textures, o.finish)
-          ? o.finish
-          : null,
-        variant:
-          Number.isInteger(o.variant) && models[o.type]?.[o.variant]
-            ? o.variant
-            : undefined,
-        offset: Number.isFinite(o.offset) ? o.offset : 0,
-        wall:
-          r.poly && segments(r).some((e) => e.id === o.wall)
-            ? o.wall
-            : ["left", "right", "back", "front"].includes(o.wall)
-              ? o.wall
-              : "back",
-      };
-    });
+    const project = decodeProject(JSON.parse(raw));
     save();
-    current = {
-      id: uid(),
-      name: String(p.name || "Proyecto importado").slice(0, 70),
-      room: r,
-      items: newItems,
-      updated: Date.now(),
-    };
-    for (let o of newItems) if (defs[o.type].wall) alignWall(o);
+    current = project;
+    for (let o of current.items) if (defs[o.type].wall) alignWall(o);
     db.projects.push(current);
     undoStack = [];
     redoStack = [];
@@ -4808,7 +5268,7 @@ window.onNativeBack = () => {
 function menuSheet() {
   showSheet(
     "Proyecto",
-    `<button class="menu-row" id="menuRename"><span>Cambiar nombre<small>Renombra el diseño actual</small></span><span class="arrow">›</span></button><button class="menu-row" id="menuRoom"><span>Estancia y medidas<small>Dimensiones de las paredes y altura</small></span><span class="arrow">›</span></button><button class="menu-row" id="menuExport"><span>Exportar proyecto<small>Archivo JSON editable e importable</small></span><span class="arrow">›</span></button><button class="menu-row" id="menuImage"><span>Guardar imagen<small>Vista actual en formato PNG</small></span><span class="arrow">›</span></button><button class="menu-row" id="menuCsv"><span>Exportar inventario<small>CSV para hojas de cálculo</small></span><span class="arrow">›</span></button><button class="menu-row" id="menuQuality"><span>Rendimiento<small>Ajusta sombras y resolución</small></span><span class="arrow">›</span></button><button class="menu-row" id="menuUpdate"><span>Buscar actualizaciones<small>Cocina Studio 0.6.3 · GitHub</small></span><span class="arrow">›</span></button><button class="menu-row" id="menuHelp"><span>Cómo usar Cocina Studio<small>Controles de edición y versión</small></span><span class="arrow">›</span></button>`,
+    `<button class="menu-row" id="menuRename"><span>Cambiar nombre<small>Renombra el diseño actual</small></span><span class="arrow">›</span></button><button class="menu-row" id="menuRoom"><span>Estancia y medidas<small>Dimensiones de las paredes y altura</small></span><span class="arrow">›</span></button><button class="menu-row" id="menuExport"><span>Exportar proyecto<small>Archivo JSON editable e importable</small></span><span class="arrow">›</span></button><button class="menu-row" id="menuImage"><span>Guardar imagen<small>Vista actual en formato PNG</small></span><span class="arrow">›</span></button><button class="menu-row" id="menuCsv"><span>Exportar inventario<small>CSV para hojas de cálculo</small></span><span class="arrow">›</span></button><button class="menu-row" id="menuQuality"><span>Rendimiento<small>Ajusta sombras y resolución</small></span><span class="arrow">›</span></button><button class="menu-row" id="menuUpdate"><span>Buscar actualizaciones<small>Cocina Studio 0.6.4 · GitHub</small></span><span class="arrow">›</span></button><button class="menu-row" id="menuHelp"><span>Cómo usar Cocina Studio<small>Controles de edición y versión</small></span><span class="arrow">›</span></button>`,
   );
   $("menuRename").onclick = () => {
     showSheet(
@@ -4824,6 +5284,15 @@ function menuSheet() {
       toast("Nombre actualizado");
     };
   };
+  if (drive) {
+    const login = document.createElement("button");
+    login.className = "menu-row";
+    login.textContent = account
+      ? "Mi cuenta y Google Drive"
+      : "Continuar con Google";
+    login.onclick = profileSheet;
+    $("sheetBody").prepend(login);
+  }
   $("menuRoom").onclick = roomSheet;
   $("menuExport").onclick = () => {
     closeSheet();
@@ -4848,7 +5317,7 @@ function menuSheet() {
   $("menuHelp").onclick = () =>
     showSheet(
       "Cómo diseñar",
-      `<p>Vista bloquea la edición y oculta los controles. Toca la pantalla para recuperarlos y pulsa Editar para volver. La flecha superior pliega los menús mientras editas. Usa el botón − para minimizar una ficha sin perder los cambios pendientes.</p><div class="check-row"><span class="check-icon">1</span><div><strong>Define la estancia</strong><p>Abre Herramientas → Estancia para introducir las medidas de las paredes.</p></div></div><div class="check-row"><span class="check-icon">2</span><div><strong>Añade módulos</strong><p>Toca las tarjetas del catálogo. La aplicación busca espacio disponible automáticamente.</p></div></div><div class="check-row"><span class="check-icon">3</span><div><strong>Ajusta y mueve</strong><p>Selecciona un mueble y arrástralo hasta tocar otro. Desliza X a izquierda o derecha, Y para subir o bajar y Z para cambiar el fondo. Toca un eje para escribir su posición en milímetros.</p></div></div><div class="check-row"><span class="check-icon">4</span><div><strong>Revisa el diseño</strong><p>Cambia entre plano y 3D. Puedes ajustar la posición y el giro en ambos modos. Revisa los avisos antes de exportar.</p></div></div><p style="margin-top:15px">Cocina Studio · 0.6.3 · Los proyectos se almacenan en este dispositivo.</p>`,
+      `<p>Vista bloquea la edición y oculta los controles. Toca la pantalla para recuperarlos y pulsa Editar para volver. La flecha superior pliega los menús mientras editas. Usa el botón − para minimizar una ficha sin perder los cambios pendientes.</p><div class="check-row"><span class="check-icon">1</span><div><strong>Define la estancia</strong><p>Abre Herramientas → Estancia para introducir las medidas de las paredes.</p></div></div><div class="check-row"><span class="check-icon">2</span><div><strong>Añade módulos</strong><p>Toca las tarjetas del catálogo. La aplicación busca espacio disponible automáticamente.</p></div></div><div class="check-row"><span class="check-icon">3</span><div><strong>Ajusta y mueve</strong><p>Selecciona un mueble y arrástralo hasta tocar otro. Desliza X a izquierda o derecha, Y para subir o bajar y Z para cambiar el fondo. Toca un eje para escribir su posición en milímetros.</p></div></div><div class="check-row"><span class="check-icon">4</span><div><strong>Revisa el diseño</strong><p>Cambia entre plano y 3D. Puedes ajustar la posición y el giro en ambos modos. Revisa los avisos antes de exportar.</p></div></div><p style="margin-top:15px">Cocina Studio · 0.6.4 · Guardado local con copia opcional en Google Drive.</p>`,
     );
 }
 function qualitySheet() {
@@ -5130,7 +5599,15 @@ function bind() {
     if (e.key === "Delete" && $("overlay").hidden && selected)
       $("deleteObject").click();
   });
-  window.addEventListener("pagehide", save);
+  function flushProjects() {
+    clearTimeout(saveTimer);
+    save();
+    if (cloudTimer) sendDrive();
+  }
+  document.addEventListener("visibilitychange", () => {
+    if (document.hidden) flushProjects();
+  });
+  window.addEventListener("pagehide", flushProjects);
 }
 bind();
 setupUI();
@@ -5138,3 +5615,7 @@ renderCatalog();
 updateUI();
 init3d();
 save();
+if (account && sessionStorage.getItem("openDrive")) {
+  sessionStorage.removeItem("openDrive");
+  profileSheet();
+}

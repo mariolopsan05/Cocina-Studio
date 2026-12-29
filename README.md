@@ -1,8 +1,21 @@
-# Cocina Studio 0.6.3
+# Cocina Studio 0.6.4
 
 Versión de prueba de un planificador de cocinas original, pensado para Android. Incluye una interfaz en castellano adaptada a orientación vertical y horizontal. El diseño funciona sin conexión. Al abrir la aplicación se consulta GitHub en segundo plano. Sin conexión, el editor sigue funcionando en silencio.
 
 [Descargar la última versión para Android](https://github.com/mariolopsan05/Cocina-Studio/releases/latest)
+
+## Novedades de 0.6.4
+
+En Muebles → Columna de nevera hay seis medidas, con costados y armario superior. En propiedades se puede ajustar el hueco y ocultar la nevera. Alto de nevera sigue disponible para añadir solo el armario superior.
+
+En Electrodomésticos → Horno con cajón puedes quitar la vitrocerámica. Las dimensiones del horno, de la placa y del mueble se editan por separado en milímetros. El horno también se puede dimensionar en las columnas. En puertas y ventanas el grosor de la hoja comienza en 30 mm y se ajusta entre 10 y 200 mm sin cambiar el muro.
+
+### Cuenta de Google y Drive en Android
+
+1. Abre Mis proyectos → Continuar con Google. El selector de Android permite elegir una cuenta de Google del dispositivo. Cocina Studio guarda el identificador de cuenta para separar los proyectos locales. No recibe tu contraseña ni usa un servidor de usuarios.
+2. Pulsa Crear archivo en Drive. En el menú lateral del selector de archivos elige la misma cuenta en Google Drive y una carpeta privada. El archivo JSON incluye el correo de la cuenta y sus proyectos. Evita las carpetas compartidas. Necesitas la aplicación de Drive instalada y acceso de lectura y escritura. Pulsa Copiar diseños del dispositivo si quieres incorporar los diseños anteriores a la cuenta.
+3. Los cambios se guardan automáticamente en el archivo vinculado. Sin acceso a Drive se conserva la copia local. Usa Guardar ahora en Drive para reintentar. En otro móvil selecciona la misma cuenta y pulsa Abrir de Drive para combinar los proyectos. Si hay un conflicto se conserva una copia. Evita editar desde dos dispositivos a la vez. El límite por archivo es 4 MB.
+4. Cerrar sesión vuelve al espacio local. Las copias del perfil se mantienen en el dispositivo. Este selector de perfiles no protege los diseños frente a otras personas que puedan desbloquear el teléfono. No hay autenticación OAuth en un servidor externo ni sincronización simultánea entre dispositivos.
 
 ## Novedades de 0.6.3
 
@@ -14,7 +27,7 @@ La lavadora incluye la encimera. El acabado de sillas y taburetes se aplica al a
 
 ## Actualización y vitrinas
 
-Al iniciar la versión 0.6.3 (compilación 11) se ofrece la descarga si hay una versión estable posterior con el APK disponible. Puedes pulsar Descargar o Ahora no. Para repetir la consulta abre ⋮ → Buscar actualizaciones. Si hay una versión más reciente, confirma la descarga. La aplicación comprueba el identificador, la versión y la firma del APK antes de abrir el instalador. Android puede pedir permiso para instalar desde esta fuente. La app consulta GitHub y no envía tus diseños.
+Al iniciar la versión 0.6.4 (compilación 12) se ofrece la descarga si hay una versión estable posterior con el APK disponible. Puedes pulsar Descargar o Ahora no. Para repetir la consulta abre ⋮ → Buscar actualizaciones. Si hay una versión más reciente, confirma la descarga. La aplicación comprueba el identificador, la versión y la firma del APK antes de abrir el instalador. Android puede pedir permiso para instalar desde esta fuente. La consulta de versiones no envía diseños a GitHub.
 
 Las seis vitrinas admiten cristal liso o con cuarterones. Selecciona la vitrina, abre Propiedades y elige Cristal liso o una cuadrícula de 2 × 2, 2 × 3, 3 × 3 o 3 × 4.
 
@@ -50,22 +63,22 @@ Texturas fotográficas integradas de Poly Haven, con tintado en el editor. Archi
 
 ## Instalación
 
-Instala el APK firmado de desarrollo `Cocina-Studio-0.6.3.apk` en un dispositivo Android 8.0 o posterior. El dispositivo debe disponer de un Android System WebView moderno con WebGL 2 y aceleración gráfica. El archivo no se distribuye a través de Google Play: Android puede solicitar permiso para instalar aplicaciones de esta fuente.
+Instala el APK firmado de desarrollo `Cocina-Studio-0.6.4.apk` en un dispositivo Android 8.0 o posterior. El dispositivo debe disponer de un Android System WebView moderno con WebGL 2 y aceleración gráfica. El archivo no se distribuye a través de Google Play: Android puede solicitar permiso para instalar aplicaciones de esta fuente.
 
 ## Funciones implementadas
 
 - Modo básico y avanzado, con dimensiones en milímetros. En el avanzado se pueden editar coordenadas, elevación, rotación, ajuste de rejilla y tiradores.
 - Vista 3D orbitable y vista superior 2D con cotas de estancia. Zoom, desplazamiento, movimiento de objetos con ajuste a rejilla, rotación y duplicación.
-- 24 tipos de módulos paramétricos (muebles bajos y altos, cajonera, despensa, módulos de fregadero y horno, isla, electrodomésticos, ventanas, puertas, mesa, asientos y decoración). Colocación automática buscando una posición libre.
+- Distintos tipos de módulos paramétricos (muebles bajos y altos, cajonera, despensa, módulos de fregadero y horno, isla, electrodomésticos, ventanas, puertas, mesa, asientos y decoración). Colocación automática buscando una posición libre.
 - Estancia poligonal de medidas editables, plantillas lineal, L, U y con isla; posibilidad de empezar con estancia vacía.
 - Acabados de muebles, encimeras, paredes y suelos; texturas fotográficas y procedurales. Iluminación y sombras en tiempo real; modo fluido para equipos modestos.
 - Comprobación orientativa de límites, solapes rectangulares, triángulo de trabajo y distancia de la isla.
 - Historial de deshacer/rehacer, varios proyectos y guardado local automático. Importación y exportación de proyectos JSON, capturas PNG y listado de módulos CSV.
 - Motor 3D WebGL/Three.js y contenedor Android WebView; recursos empaquetados localmente. La consulta de versiones se realiza desde Android. Android presenta el selector de archivos del sistema para importar y exportar.
 
-## Limitaciones de 0.6.3
+## Limitaciones de 0.6.4
 
-Esta es una versión alfa funcional, no un producto industrial certificado. El perímetro admite tramos rectos sin cruces. Los muebles giran en pasos de 90 grados. Las distribuciones automáticas L/U describen la colocación de muebles. Las comprobaciones son aproximadas y no validan normas de ergonomía, instalaciones, aperturas, seguridad ni medidas de fabricación. Los modelos y acabados se renderizan en tiempo real, no renders fotorrealistas ni catálogos comerciales. No hay integración de realidad aumentada, presupuestos de proveedores, despiece industrial, planos de instalaciones, sincronización en la nube o publicación en Play Store. No se ha ejecutado el APK en un teléfono físico ni emulador Android en este entorno; el editor se ha verificado por separado en Chromium con WebGL, y la firma del APK se ha verificado con apksigner.
+Esta es una versión alfa funcional, no un producto industrial certificado. El perímetro admite tramos rectos sin cruces. Los muebles giran en pasos de 90 grados. Las distribuciones automáticas L/U describen la colocación de muebles. Las comprobaciones son aproximadas y no validan normas de ergonomía, instalaciones, aperturas, seguridad ni medidas de fabricación. Los modelos y acabados se renderizan en tiempo real, no renders fotorrealistas ni catálogos comerciales. No hay integración de realidad aumentada, presupuestos de proveedores, despiece industrial, planos de instalaciones, edición colaborativa en tiempo real o publicación en Play Store. No se ha ejecutado el APK en un teléfono físico ni emulador Android en este entorno; el editor se ha verificado por separado en Chromium con WebGL, y la firma del APK se ha verificado con apksigner.
 
 ## Compilar
 
@@ -77,7 +90,7 @@ npm ci
 ./build.sh
 ```
 
-También se pueden establecer `BUILD_TOOLS` y `ANDROID_JAR` como rutas explícitas. Si no está instalado `javac`, establece `ECJ_JAR` con la ruta del compilador Eclipse. El script crea una clave de desarrollo si no existe; no se incluye aquí la clave privada usada para firmar el APK entregado. Para distribuir y actualizar una aplicación comercial, firma todas las versiones con la misma clave propia y utiliza el proceso de publicación oficial. El resultado estará en `build/Cocina-Studio-0.6.3.apk`.
+También se pueden establecer `BUILD_TOOLS` y `ANDROID_JAR` como rutas explícitas. Si no está instalado `javac`, establece `ECJ_JAR` con la ruta del compilador Eclipse. El script crea una clave de desarrollo si no existe; no se incluye aquí la clave privada usada para firmar el APK entregado. Para distribuir y actualizar una aplicación comercial, firma todas las versiones con la misma clave propia y utiliza el proceso de publicación oficial. El resultado estará en `build/Cocina-Studio-0.6.4.apk`.
 
 Para probar únicamente el editor web:
 
@@ -102,7 +115,7 @@ El proyecto no contiene recursos de la aplicación de referencia.
 
 ## Publicación con GitHub Actions
 
-Para preparar una versión nueva con los cambios ya revisados, ejecuta `python3 scripts/version.py 0.6.4` con el número que corresponda. El script incrementa el código interno de Android y ajusta la versión del editor y del proyecto. Revisa los cambios, crea el commit y súbelo a main.
+Para preparar una versión nueva con los cambios ya revisados, ejecuta `python3 scripts/version.py 0.6.5` con el número que corresponda. El script incrementa el código interno de Android y ajusta la versión del editor y del proyecto. Revisa los cambios, crea el commit y súbelo a main.
 
 El flujo Cocina Studio Android compila y verifica el APK. Solo crea una publicación estable cuando la versión es posterior a la última publicada y el código interno aumenta. Cada APK usa el nombre que espera el actualizador. Para repetir una prueba sin publicar, en Actions elige Run workflow en main y deja desmarcada la opción de publicación.
 

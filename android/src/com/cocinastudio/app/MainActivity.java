@@ -23,6 +23,7 @@ import java.nio.charset.StandardCharsets;
 public class MainActivity extends Activity {
     private static final int EXPORT_FILE = 105, IMPORT_FILE = 106;
     private WebView web;
+    private DriveProjects drive;
     private final Updates updates=new Updates(this);
     private byte[] pendingExport;
     @Override public void onCreate(Bundle state) {
@@ -62,6 +63,8 @@ public class MainActivity extends Activity {
             }
         });
         web.addJavascriptInterface(new EditorBridge(), "AndroidBridge");
+        drive=new DriveProjects(this,web);
+        web.addJavascriptInterface(drive,"DriveProjects");
         setContentView(web);
         web.loadUrl("https://appassets.androidplatform.net/assets/index.html");
         updates.checkAtLaunch();
@@ -102,6 +105,7 @@ public class MainActivity extends Activity {
     }
     @Override protected void onActivityResult(int requestCode, int resultCode, Intent data) {
         super.onActivityResult(requestCode, resultCode, data);
+        if(drive.result(requestCode,resultCode,data))return;
         if(requestCode==440){updates.onReturn();return;}
         if (resultCode != RESULT_OK || data == null || data.getData() == null) {
             if (requestCode == EXPORT_FILE) pendingExport = null;
@@ -134,5 +138,5 @@ public class MainActivity extends Activity {
         if (web == null) { super.onBackPressed(); return; }
         web.evaluateJavascript("window.onNativeBack ? window.onNativeBack() : false", value -> { if (!"true".equals(value)) super.onBackPressed(); });
     }
-    @Override protected void onDestroy() { updates.onDestroy(); if (web != null) { web.removeJavascriptInterface("AndroidBridge"); web.destroy(); web = null; } super.onDestroy(); }
+    @Override protected void onDestroy() { updates.onDestroy(); if (web != null) { drive.close(); web.removeJavascriptInterface("DriveProjects"); web.removeJavascriptInterface("AndroidBridge"); web.destroy(); web = null; } super.onDestroy(); }
 }
