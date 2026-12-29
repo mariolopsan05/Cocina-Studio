@@ -74,7 +74,10 @@ final class DriveProjects {
     }
     boolean result(int code,int result,Intent data){
         if(code!=ACCOUNT && code!=OPEN && code!=CREATE)return false;
-        if(result!=Activity.RESULT_OK || data==null)return true;
+        if(result!=Activity.RESULT_OK || data==null){
+            if(code!=ACCOUNT)event(profile,"cancelled","");
+            return true;
+        }
         if(code==ACCOUNT){
             String name=data.getStringExtra(AccountManager.KEY_ACCOUNT_NAME);
             if("com.google".equals(data.getStringExtra(AccountManager.KEY_ACCOUNT_TYPE)) && name!=null && !name.isEmpty())
@@ -84,7 +87,7 @@ final class DriveProjects {
         }
         final String owner=profile;
         final Uri uri=data.getData();
-        if(!owner.equals(pendingProfile) || uri==null)return true;
+        if(!owner.equals(pendingProfile) || uri==null){event(owner,"cancelled","");return true;}
         if(!"content".equals(uri.getScheme()) || !"com.google.android.apps.docs.storage".equals(uri.getAuthority())){
             event(owner,"error","Elige Google Drive en el menú lateral del selector de Android.");
             return true;
@@ -97,6 +100,10 @@ final class DriveProjects {
                 if(code==CREATE && !raw.isEmpty())throw new IOException();
                 candidate=uri;
                 candidateHash=hash(raw);
+                if(code==CREATE && !prefs.contains("uri:"+owner)){
+                    prefs.edit().putString("uri:"+owner,uri.toString())
+                        .putString("hash:"+owner,candidateHash).apply();
+                }
                 event(owner,code==CREATE?"created":"opened",raw);
             }catch(Exception e){event(owner,"error","No se pudo leer el archivo de Drive. Comprueba la conexión y el tamaño.");}
         });
@@ -129,12 +136,13 @@ final class DriveProjects {
                 if(data.length>LIMIT){event(owner,"error","La biblioteca supera los 4 MB. Se conserva la copia local.");return;}
                 Uri uri=connect?candidate:Uri.parse(prefs.getString(key,""));
                 String previous=connect?candidateHash:prefs.getString(digest,"");
-                if(uri==null || uri.equals(Uri.EMPTY))return;
-                if(!hash(read(uri)).equals(previous)){
-                    event(owner,"error","La copia de Drive ha cambiado. Usa Abrir de Drive para combinar los proyectos.");
+                if(uri==null || uri.equals(Uri.EMPTY))throw new IOException();
+                String actual=hash(read(uri));
+                if(!actual.equals(previous) && !actual.equals(hash(raw))){
+                    event(owner,"conflict","La copia de Drive ha cambiado. Usa Abrir de Drive para combinar los proyectos.");
                     return;
                 }
-                if(!hash(raw).equals(previous)){
+                if(!hash(raw).equals(actual)){
                     try(OutputStream out=host.getContentResolver().openOutputStream(uri,"wt")){
                         if(out==null)throw new IOException();
                         out.write(data);

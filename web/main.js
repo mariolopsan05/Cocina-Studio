@@ -771,9 +771,18 @@ const LOCAL_STORE = "cocina-studio-v1";
 const drive = window.DriveProjects;
 const account = drive?.account() || "";
 const STORE = account ? LOCAL_STORE + "@" + account : LOCAL_STORE;
-let cloudTimer,
-  cloudState = "",
-  connecting = false;
+const SAVE_INTERVAL = 30000;
+let cloudState = "",
+  inFlight = null,
+  pickerBusy = false,
+  retryBlocked = false,
+  automaticAttempt = false,
+  failedAttempt = false;
+function pickDrive(create) {
+  if (inFlight || pickerBusy) return toast("Espera a que termine el guardado");
+  pickerBusy = true;
+  drive.pick(create);
+}
 function statusDrive(msg) {
   cloudState = msg;
   if ($("driveStatus")) $("driveStatus").textContent = msg;
@@ -787,9 +796,8 @@ function archive() {
     projects: db.projects,
   });
 }
-function sendDrive(connect = false) {
-  clearTimeout(cloudTimer);
-  cloudTimer = null;
+function sendDrive(connect = false, automatic = false) {
+  if (inFlight || pickerBusy) return;
   if (!account || (!connect && !drive.linked())) return;
   if (
     db.projects.length > 500 ||
@@ -800,22 +808,24 @@ function sendDrive(connect = false) {
     );
     return;
   }
-  connecting = connect;
+  retryBlocked = false;
+  automaticAttempt = automatic;
+  inFlight = archive();
   statusDrive("Guardando en Drive…");
-  drive.save(account, archive(), connect);
+  drive.save(account, inFlight, connect);
 }
 function profileSheet() {
   showSheet(
     "Cuenta de Google",
     account
       ? `<p><strong>${esc(account)}</strong></p><p id="driveStatus"></p>
-    <p>Selecciona Google Drive en el menú lateral de Android y comprueba que usas esta misma cuenta. Se guardarán todos los proyectos de este perfil en un archivo privado de tu unidad si eliges una carpeta sin compartir.</p>
+    <p>El primer proyecto inicia la vinculación. Elige la misma cuenta en Drive y una carpeta privada. La app guarda todos tus proyectos en un archivo y envía los cambios cada 30 segundos.</p>
     <button class="menu-row" id="linkNew"><span>Crear archivo en Drive<small>Activa el guardado automático en el archivo nuevo</small></span></button>
     <button class="menu-row" id="linkOpen"><span>Abrir de Drive<small>Combina los proyectos y enlaza el archivo elegido</small></span></button>
     <button class="menu-row" id="syncNow"><span>Guardar ahora en Drive</span></button>
     <button class="menu-row" id="copyLocal"><span>Copiar diseños del dispositivo<small>Incluye los proyectos del modo sin cuenta</small></span></button>
     <button class="menu-row" id="logoutGoogle">Cerrar sesión en Cocina Studio</button>`
-      : `<p>Elige tu cuenta de Google en Android para tener un espacio propio. Después crea un archivo en Drive o abre el de otro móvil. Los diseños locales se conservan por separado.</p><button class="primary" id="loginGoogle">Continuar con Google</button>`,
+      : `<p>Elige tu cuenta de Google en Android para tener un espacio propio. Al crear tu primer proyecto se abrirá el selector de Drive. Si ya tienes un archivo en otro móvil, usa Abrir de Drive. Los diseños locales se conservan por separado.</p><button class="primary" id="loginGoogle">Continuar con Google</button>`,
   );
   if (!account) {
     $("loginGoogle").onclick = () => {
@@ -830,10 +840,13 @@ function profileSheet() {
     (drive.linked()
       ? "Archivo de Drive vinculado"
       : "Solo en este dispositivo · Drive sin vincular");
-  $("linkNew").onclick = () => drive.pick(true);
-  $("linkOpen").onclick = () => drive.pick(false);
+  $("linkNew").onclick = () => pickDrive(true);
+  $("linkOpen").onclick = () => pickDrive(false);
   $("syncNow").hidden = !drive.linked();
-  $("syncNow").onclick = () => sendDrive();
+  $("syncNow").onclick = () => {
+    save();
+    sendDrive();
+  };
   $("copyLocal").onclick = () => {
     try {
       const data = JSON.parse(localStorage.getItem(LOCAL_STORE));
@@ -848,9 +861,9 @@ function profileSheet() {
     }
   };
   $("logoutGoogle").onclick = () => {
-    if (connecting || cloudState === "Guardando en Drive…")
+    if (inFlight || pickerBusy)
       return toast("Espera a que termine el guardado");
-    if (cloudTimer) {
+    if (db.drivePending && drive.linked() && !retryBlocked && !failedAttempt) {
       sendDrive();
       return toast("Guardando cambios. Vuelve a pulsar al terminar.");
     }
@@ -901,15 +914,42 @@ function mergeProjects(list) {
   return added;
 }
 window.driveEvent = (event, value) => {
-  if (event === "error") {
-    connecting = false;
-    statusDrive("Copia local · Drive pendiente");
-    toast(value);
+  pickerBusy = false;
+  if (event === "cancelled") {
+    statusDrive(
+      drive.linked()
+        ? "Archivo anterior vinculado"
+        : "Solo en este dispositivo",
+    );
+    return;
+  }
+  if (event === "error" || event === "conflict") {
+    const failed = !!inFlight;
+    inFlight = null;
+    if (failed) {
+      failedAttempt = true;
+      retryBlocked = event === "conflict";
+      db.drivePending = true;
+      save(false);
+      statusDrive(
+        retryBlocked
+          ? "Drive ha cambiado · Abre el archivo para combinar"
+          : "Copia local · Reintento en 30 s",
+      );
+    }
+    if (!failed || retryBlocked || !automaticAttempt) toast(value);
     return;
   }
   if (event === "saved") {
-    connecting = false;
-    statusDrive("Guardado en Drive");
+    failedAttempt = false;
+    db.drivePending = inFlight !== archive();
+    inFlight = null;
+    save(false);
+    statusDrive(
+      db.drivePending
+        ? "Guardado localmente · Drive pendiente"
+        : "Guardado en Drive",
+    );
     if ($("syncNow")) $("syncNow").hidden = false;
     return;
   }
@@ -928,7 +968,11 @@ window.driveEvent = (event, value) => {
       return toast("No se pudo combinar la biblioteca de Drive");
     }
   }
-  if (event === "opened" || event === "created") sendDrive(true);
+  if (event === "opened" || event === "created") {
+    db.drivePending = true;
+    save(false);
+    sendDrive(true);
+  }
 };
 
 let db;
@@ -960,17 +1004,32 @@ function save(sync = true) {
     db.active = current.id;
     db.mode = mode;
     db.quality = quality;
+    if (sync && edited && account) db.drivePending = true;
     localStorage.setItem(STORE, JSON.stringify(db));
     lastProjects = JSON.stringify(db.projects);
-    if (sync && edited && account && (drive.linked() || connecting)) {
-      clearTimeout(cloudTimer);
-      statusDrive("Guardado localmente · Drive pendiente");
-      cloudTimer = setTimeout(() => sendDrive(), 1600);
+    if (
+      db.drivePending &&
+      account &&
+      !inFlight &&
+      !retryBlocked &&
+      !failedAttempt
+    ) {
+      statusDrive(
+        drive.linked()
+          ? "Guardado localmente · Drive pendiente"
+          : "Guardado localmente",
+      );
     } else $("saveStatus").textContent = cloudState || "Guardado localmente";
   } catch (e) {
     $("saveStatus").textContent = "No se pudo guardar";
     toast("No queda espacio de almacenamiento");
   }
+}
+function flushProjects() {
+  clearTimeout(saveTimer);
+  save();
+  if (account && db.drivePending && !retryBlocked && drive.linked())
+    sendDrive(false, true);
 }
 function queueSave() {
   $("saveStatus").textContent = "Guardando…";
@@ -5090,6 +5149,10 @@ function newProjectSheet() {
     "Nuevo proyecto",
     `<p>Empieza de cero o genera una distribución para adaptar a tu estancia.</p>${field("Nombre", "newName", "Mi cocina", "text")}<div class="fields three">${field("Ancho · mm", "newW", 4800, "number", 1500, 12000, 10)}${field("Fondo · mm", "newD", 3800, "number", 1500, 12000, 10)}${field("Altura · mm", "newH", 2650, "number", 1800, 5000, 10)}</div><div class="field"><label for="layout">Distribución</label><select id="layout"><option value="empty">Estancia vacía</option><option value="line">Lineal</option><option value="l">En L</option><option value="u">En U</option><option value="island">Con isla</option></select></div><div class="form-actions"><button id="cancelNew" class="outline">Cancelar</button><button id="createNew" class="primary">Crear diseño</button></div>`,
   );
+  if (account && !drive.linked()) {
+    $("sheetBody").querySelector("p").textContent =
+      "Se guardará en este dispositivo. Elige tu carpeta privada de Google Drive al crear el proyecto para guardar también los diseños de esta cuenta cada 30 segundos.";
+  }
   $("cancelNew").onclick = projectsSheet;
   formAction("createNew", () => {
     let name = $("newName").value.trim().slice(0, 70) || "Mi cocina",
@@ -5108,7 +5171,9 @@ function newProjectSheet() {
     changed();
     fitCamera(true);
     closeSheet();
+    flushProjects();
     toast("Proyecto creado");
+    if (account && !drive.linked() && !inFlight) pickDrive(true);
   });
 }
 function importFile() {
@@ -5268,7 +5333,7 @@ window.onNativeBack = () => {
 function menuSheet() {
   showSheet(
     "Proyecto",
-    `<button class="menu-row" id="menuRename"><span>Cambiar nombre<small>Renombra el diseño actual</small></span><span class="arrow">›</span></button><button class="menu-row" id="menuRoom"><span>Estancia y medidas<small>Dimensiones de las paredes y altura</small></span><span class="arrow">›</span></button><button class="menu-row" id="menuExport"><span>Exportar proyecto<small>Archivo JSON editable e importable</small></span><span class="arrow">›</span></button><button class="menu-row" id="menuImage"><span>Guardar imagen<small>Vista actual en formato PNG</small></span><span class="arrow">›</span></button><button class="menu-row" id="menuCsv"><span>Exportar inventario<small>CSV para hojas de cálculo</small></span><span class="arrow">›</span></button><button class="menu-row" id="menuQuality"><span>Rendimiento<small>Ajusta sombras y resolución</small></span><span class="arrow">›</span></button><button class="menu-row" id="menuUpdate"><span>Buscar actualizaciones<small>Cocina Studio 0.6.4 · GitHub</small></span><span class="arrow">›</span></button><button class="menu-row" id="menuHelp"><span>Cómo usar Cocina Studio<small>Controles de edición y versión</small></span><span class="arrow">›</span></button>`,
+    `<button class="menu-row" id="menuRename"><span>Cambiar nombre<small>Renombra el diseño actual</small></span><span class="arrow">›</span></button><button class="menu-row" id="menuRoom"><span>Estancia y medidas<small>Dimensiones de las paredes y altura</small></span><span class="arrow">›</span></button><button class="menu-row" id="menuExport"><span>Exportar proyecto<small>Archivo JSON editable e importable</small></span><span class="arrow">›</span></button><button class="menu-row" id="menuImage"><span>Guardar imagen<small>Vista actual en formato PNG</small></span><span class="arrow">›</span></button><button class="menu-row" id="menuCsv"><span>Exportar inventario<small>CSV para hojas de cálculo</small></span><span class="arrow">›</span></button><button class="menu-row" id="menuQuality"><span>Rendimiento<small>Ajusta sombras y resolución</small></span><span class="arrow">›</span></button><button class="menu-row" id="menuUpdate"><span>Buscar actualizaciones<small>Cocina Studio 0.6.5 · GitHub</small></span><span class="arrow">›</span></button><button class="menu-row" id="menuHelp"><span>Cómo usar Cocina Studio<small>Controles de edición y versión</small></span><span class="arrow">›</span></button>`,
   );
   $("menuRename").onclick = () => {
     showSheet(
@@ -5317,7 +5382,7 @@ function menuSheet() {
   $("menuHelp").onclick = () =>
     showSheet(
       "Cómo diseñar",
-      `<p>Vista bloquea la edición y oculta los controles. Toca la pantalla para recuperarlos y pulsa Editar para volver. La flecha superior pliega los menús mientras editas. Usa el botón − para minimizar una ficha sin perder los cambios pendientes.</p><div class="check-row"><span class="check-icon">1</span><div><strong>Define la estancia</strong><p>Abre Herramientas → Estancia para introducir las medidas de las paredes.</p></div></div><div class="check-row"><span class="check-icon">2</span><div><strong>Añade módulos</strong><p>Toca las tarjetas del catálogo. La aplicación busca espacio disponible automáticamente.</p></div></div><div class="check-row"><span class="check-icon">3</span><div><strong>Ajusta y mueve</strong><p>Selecciona un mueble y arrástralo hasta tocar otro. Desliza X a izquierda o derecha, Y para subir o bajar y Z para cambiar el fondo. Toca un eje para escribir su posición en milímetros.</p></div></div><div class="check-row"><span class="check-icon">4</span><div><strong>Revisa el diseño</strong><p>Cambia entre plano y 3D. Puedes ajustar la posición y el giro en ambos modos. Revisa los avisos antes de exportar.</p></div></div><p style="margin-top:15px">Cocina Studio · 0.6.4 · Guardado local con copia opcional en Google Drive.</p>`,
+      `<p>Vista bloquea la edición y oculta los controles. Toca la pantalla para recuperarlos y pulsa Editar para volver. La flecha superior pliega los menús mientras editas. Usa el botón − para minimizar una ficha sin perder los cambios pendientes.</p><div class="check-row"><span class="check-icon">1</span><div><strong>Define la estancia</strong><p>Abre Herramientas → Estancia para introducir las medidas de las paredes.</p></div></div><div class="check-row"><span class="check-icon">2</span><div><strong>Añade módulos</strong><p>Toca las tarjetas del catálogo. La aplicación busca espacio disponible automáticamente.</p></div></div><div class="check-row"><span class="check-icon">3</span><div><strong>Ajusta y mueve</strong><p>Selecciona un mueble y arrástralo hasta tocar otro. Desliza X a izquierda o derecha, Y para subir o bajar y Z para cambiar el fondo. Toca un eje para escribir su posición en milímetros.</p></div></div><div class="check-row"><span class="check-icon">4</span><div><strong>Revisa el diseño</strong><p>Cambia entre plano y 3D. Puedes ajustar la posición y el giro en ambos modos. Revisa los avisos antes de exportar.</p></div></div><p style="margin-top:15px">Cocina Studio · 0.6.5 · Guardado local con copia opcional en Google Drive.</p>`,
     );
 }
 function qualitySheet() {
@@ -5599,11 +5664,10 @@ function bind() {
     if (e.key === "Delete" && $("overlay").hidden && selected)
       $("deleteObject").click();
   });
-  function flushProjects() {
-    clearTimeout(saveTimer);
-    save();
-    if (cloudTimer) sendDrive();
-  }
+  setInterval(() => {
+    if (!document.hidden) flushProjects();
+  }, SAVE_INTERVAL);
+  window.addEventListener("online", flushProjects);
   document.addEventListener("visibilitychange", () => {
     if (document.hidden) flushProjects();
   });
@@ -5614,8 +5678,8 @@ setupUI();
 renderCatalog();
 updateUI();
 init3d();
-save();
+flushProjects();
 if (account && sessionStorage.getItem("openDrive")) {
   sessionStorage.removeItem("openDrive");
-  profileSheet();
+  projectsSheet();
 }
